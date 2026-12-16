@@ -108,7 +108,7 @@ export default function LandingPage() {
                 ]);
                 if (evtRes.ok) {
                     const evtData = await evtRes.json();
-                    if (evtData.success) setEvents(evtData.data || []);
+                    if (evtData.success) setEvents((evtData.data || []).filter((item: any) => item.type === "event"));
                 }
                 if (tstRes.ok) {
                     const tstData = await tstRes.json();
@@ -1219,7 +1219,7 @@ export default function LandingPage() {
 
                                     return (
                                         <div
-                                            key={plan._id}
+                                            key={plan.id}
                                             className={`relative w-full md:w-[350px] p-8 rounded-lg border ${
                                                 isPopular ? 'bg-brand-500/5 border-brand-500/20' : 'bg-black/40 border-[var(--color-border)]'
                                             } flex flex-col transition-all hover:border-brand-500/30 group`}
