@@ -3,7 +3,44 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
 
+/**
+ * THIS MODULE RUNS SERVER-SIDE (inside the NextAuth route handler), so it
+ * cannot use NEXT_PUBLIC_API_URL: that variable is deliberately EMPTY so the
+ * browser stays same-origin, and Node's fetch() cannot resolve a relative URL
+ * — it throws "Failed to parse URL", the catch below returns null, and every
+ * login fails silently while the site renders perfectly. Server-side code
+ * uses the internal URL instead.
+ */
+const SERVER_API_BASE = process.env.API_INTERNAL_URL || "http://127.0.0.1:5066";
+
+/**
+ * FAIL CLOSED on a known-public secret. .env.production ships the literal
+ * placeholder and this repo is public, so if the placeholder ever reaches a
+ * production process, anyone can forge signed session cookies — including an
+ * admin session. Refusing to boot is the correct failure mode.
+ *
+ * Skipped during `next build` (NEXT_PHASE): Next evaluates this module while
+ * collecting page data, and crashing there fails the whole build for a condition
+ * that is only fatal at runtime. The guard still arms on the running server.
+ */
+if (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PHASE !== "phase-production-build" &&
+    (!process.env.AUTH_SECRET ||
+        process.env.AUTH_SECRET === "REPLACE_WITH_STRONG_SECRET_IN_PRODUCTION")
+) {
+    throw new Error(
+        "AUTH_SECRET is missing or still the committed placeholder. " +
+            "Generate one on the server (openssl rand -base64 32) and inject it " +
+            "into the process environment before starting."
+    );
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
+    // Self-hosted behind Apache: Auth.js v5 rejects any Host it cannot verify
+    // ("UntrustedHost") unless this is set, which broke /api/auth/session with
+    // a 500 in production while working fine in dev.
+    trustHost: true,
     providers: [
         GoogleProvider({
             clientId: process.env.GOOGLE_CLIENT_ID,
@@ -27,7 +64,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                         const controller = new AbortController();
                         const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/auth/verify-magic-link`, {
+                        const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, {
                             method: "POST",
                             body: JSON.stringify({ token: credentials.token }),
                             headers: { "Content-Type": "application/json" },
@@ -53,7 +90,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/auth/login`, {
+                    const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/login`, {
                         method: "POST",
                         body: JSON.stringify({ email: credentials.email, password: credentials.password }),
                         headers: { "Content-Type": "application/json" },
@@ -90,7 +127,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const timeoutId = setTimeout(() => controller.abort(), 10000);
 
                     // Sync social user with backend
-                    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/auth/social-sync`, {
+                    const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/social-sync`, {
                         method: "POST",
                         body: JSON.stringify({
                             email: user.email,
@@ -148,7 +185,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/auth/refresh-session`, {
+                    const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/refresh-session`, {
                         method: "GET",
                         headers: {
                             "Authorization": `Bearer ${token.accessToken}`,
