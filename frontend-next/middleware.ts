@@ -118,6 +118,8 @@ export default auth(async (req) => {
 // (that is how /api/v1/site-content/page/landing broke for the landing page).
 export const config = {
     matcher: [
-        "/((?!_next/static|_next/image|favicon.ico|icons|images|fonts|api).*)",
+        // robots.txt / sitemap.xml must reach crawlers unauthenticated — the
+        // auth redirect below turned them into 307 -> /login (observed in prod)
+        "/((?!_next/static|_next/image|favicon.ico|icons|images|fonts|api|robots\\.txt|sitemap\\.xml).*)",
     ],
 };
