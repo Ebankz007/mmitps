@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppProviders } from "@/components/providers/AppProviders";
+import MetaPixel from "@/components/MetaPixel";
 
 export const metadata: Metadata = {
   title: {
@@ -41,6 +42,9 @@ export default function RootLayout({
       </head>
       <body suppressHydrationWarning>
         <AppProviders>{children}</AppProviders>
+        {/* Meta Pixel — env-gated, public pages only (no-op until
+            NEXT_PUBLIC_META_PIXEL_ID is set; /admin and /dashboard excluded) */}
+        <MetaPixel />
       </body>
     </html>
   );
