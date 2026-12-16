@@ -28,14 +28,9 @@ app.set('trust proxy', process.env.NODE_ENV === 'production' ? 1 : false);
 
 const { authLimiter, apiLimiter, webhookLimiter } = require('./middleware/rateLimit');
 
-// Middleware
-const allowedOrigins = [
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:5066',
-    'https://app.mmitps.com',
-    'https://www.mmitps.com'
-];
+// Middleware — allowed browser origins live in ONE place (config/origins.js),
+// shared with the socket.io handshake gate in websocket.js.
+const { allowedOrigins } = require('./config/origins');
 
 app.use(cors({
     origin: (origin, callback) => {

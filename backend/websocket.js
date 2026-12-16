@@ -1,6 +1,7 @@
 const socketIO = require('socket.io');
 const TokenService = require('./services/TokenService');
 const UserService = require('./services/UserService');
+const { allowedOrigins } = require('./config/origins');
 
 const ADMIN_ROLES = ['admin', 'super_admin', 'moderator'];
 
@@ -12,7 +13,9 @@ class WebSocketServer {
     constructor(server) {
         this.io = socketIO(server, {
             cors: {
-                origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+                // Same list as the Express middleware — never a separate
+                // hardcoded origin (the old default was localhost:3000).
+                origin: allowedOrigins,
                 methods: ['GET', 'POST'],
                 credentials: true
             },
