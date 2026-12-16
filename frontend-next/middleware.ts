@@ -64,8 +64,11 @@ export default auth(async (req) => {
     const isAdmin = ["admin", "super_admin"].includes(userRole);
     if (!isAdmin && pathname !== "/region-blocked" && !isPublic(pathname)) {
         try {
-            // Fetch cached geo-config
-            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/v1/system/geo-restrictions`, {
+            // Fetch cached geo-config. This runs SERVER-SIDE in the middleware,
+            // so it needs an absolute internal URL — NEXT_PUBLIC_API_URL is
+            // deliberately EMPTY (browser calls same-origin), which would make
+            // this a relative fetch and throw "Invalid URL" in the Node runtime.
+            const res = await fetch(`${process.env.API_INTERNAL_URL || "http://127.0.0.1:5066"}/api/v1/system/geo-restrictions`, {
                 next: { revalidate: 300 } // Cache for 5 minutes
             });
             if (res.ok) {
@@ -106,9 +109,15 @@ export default auth(async (req) => {
     return response;
 });
 
-// ─── Matcher — protect all routes except static assets ───────────────────────
+// ─── Matcher — protect PAGES, not APIs ───────────────────────────────────────
+// /api is deliberately excluded: API authorization is enforced authoritatively
+// by the Express backend (`protect` + `authorize` in backend/middleware/auth.js),
+// which is the server Apache routes /api/v1/ to in production. Guarding APIs
+// here too meant every endpoint had to be whitelisted twice, and any endpoint
+// missing from PUBLIC_PATHS silently redirected anonymous visitors to /login
+// (that is how /api/v1/site-content/page/landing broke for the landing page).
 export const config = {
     matcher: [
-        "/((?!_next/static|_next/image|favicon.ico|icons|images|fonts).*)",
+        "/((?!_next/static|_next/image|favicon.ico|icons|images|fonts|api).*)",
     ],
 };

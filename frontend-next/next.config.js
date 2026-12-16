@@ -24,7 +24,12 @@ const nextConfig = {
             },
             {
                 source: '/api/v1/:path*',
-                destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5066'}/api/v1/:path*`,
+                // Server-side internal URL, NOT NEXT_PUBLIC_API_URL: that one is
+                // deliberately empty for the browser (same-origin), and an
+                // absolute public URL here would make this rewrite target
+                // itself. Default is correct for dev and for prod (backend on
+                // the same box).
+                destination: `${process.env.API_INTERNAL_URL || 'http://localhost:5066'}/api/v1/:path*`,
             },
         ];
     },
