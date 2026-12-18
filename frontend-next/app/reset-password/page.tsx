@@ -147,7 +147,7 @@ export default function ResetPasswordPage() {
                         disabled={loading || !token}
                         className="w-full py-4 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-black font-bold rounded-lg transition-all flex items-center justify-center gap-2"
                     >
-                        {loading ? "Resetting…" : <>Reset Password <Lock size={18} /></>}
+                        <span>{loading ? "Resetting…" : "Reset Password"} <Lock size={18} /></span>
                     </button>
                 </form>
 
