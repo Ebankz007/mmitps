@@ -28,7 +28,7 @@ function httpPost(url: string, body: string, headers: Record<string, string>): P
         let json: any;
         try { json = JSON.parse(data); } catch { json = {}; }
         const status = res.statusCode || 0;
-        require("fs").appendFileSync("/tmp/auth-debug.log", `HTTP POST ${url} -> ${status}\n`);
+        process.stdout.write(`[AUTH-DEBUG] HTTP POST ${url} -> ${status}\n`);
         resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(json) });
       });
     });
@@ -102,7 +102,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             async authorize(credentials) {
                 try {
-                    require("fs").appendFileSync("/tmp/auth-debug.log", `CALLED at ${new Date().toISOString()}\n`);
+                    process.stdout.write(`[AUTH-DEBUG] CALLED\n`);
                     // Logic for token-based login (Magic Link)
                     if (credentials?.token) {
                         const controller = new AbortController();
@@ -137,10 +137,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
                     clearTimeout(timeoutId);
                     const result = await res.json();
-                    require("fs").appendFileSync("/tmp/auth-debug.log", `RESULT: ok=${res.ok} status=${res.status} body=${JSON.stringify(result).substring(0, 300)}\n`);
+                    process.stdout.write(`[AUTH-DEBUG] RESULT: ok=${res.ok} status=${res.status}\n`);
 
                     if (res.ok && result.success && result.data?.token) {
-                        require("fs").appendFileSync("/tmp/auth-debug.log", `SUCCESS\n`);
+                        process.stdout.write(`[AUTH-DEBUG] SUCCESS\n`);
                         return {
                             id: result.data.user.id || result.data.user._id,
                             email: result.data.user.email,
@@ -151,7 +151,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     }
                     return null;
                 } catch (error) {
-                    require("fs").appendFileSync("/tmp/auth-debug.log", `ERROR: ${error?.message || error}\n`);
+                    process.stdout.write(`[AUTH-DEBUG] ERROR: ${error?.message || error}\n`);
                     return null;
                 }
             },
