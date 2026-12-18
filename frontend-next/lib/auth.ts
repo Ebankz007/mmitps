@@ -11,11 +11,12 @@ import GitHubProvider from "next-auth/providers/github";
  * login fails silently while the site renders perfectly. Server-side code
  * uses the internal URL instead.
  */
-// On production, call the backend through Apache (HTTPS) rather than direct
-// loopback, to avoid IPv4/IPv6 mismatch (backend listens on :::5066 IPv6-only)
-// and the backend's HTTP→HTTPS redirect middleware.
+// On production, call the backend via localhost to avoid IPv4/IPv6 mismatch
+// (backend listens on :::5066 IPv6-only; 127.0.0.1 is IPv4-only) and to avoid
+// the backend's HTTP→HTTPS redirect middleware. localhost resolves to ::1
+// (IPv6) which matches the backend's listener.
 const SERVER_API_BASE = process.env.NODE_ENV === "production"
-  ? "https://mmitps.com"
+  ? "http://localhost:5066"
   : process.env.API_INTERNAL_URL || "http://127.0.0.1:5066";
 
 /**
