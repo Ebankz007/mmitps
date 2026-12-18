@@ -1,5 +1,7 @@
 "use client";
 
+export const dynamic = 'force-dynamic';
+
 import { useState, useEffect, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -76,8 +78,6 @@ export default function ResetPasswordPage() {
         );
     }
 
-    const showTokenWarning = !token;
-
     return (
         <main className="min-h-screen flex items-center justify-center bg-surface px-4 py-12">
             <div className="w-full max-w-md bg-surface-2 border border-[var(--color-border)] p-8 rounded-lg shadow-2xl">
@@ -150,8 +150,7 @@ export default function ResetPasswordPage() {
                         <span>{loading ? "Resetting…" : "Reset Password"} <Lock size={18} /></span>
                     </button>
                 </form>
-
-                {showTokenWarning && <p className="mt-6 text-center text-xs text-[var(--color-text-muted)]">No reset token in the link. Please request a new one.</p>}
-            </main>
+            </div>
+        </main>
     );
 }
