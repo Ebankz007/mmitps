@@ -151,11 +151,7 @@ export default function ResetPasswordPage() {
                     </button>
                 </form>
 
-                {showTokenWarning ? (
-                    <p className="mt-6 text-center text-xs text-[var(--color-text-muted)]">
-                        No reset token in the link. Please request a new one.
-                    </p>
-                ) : null}
+                {showTokenWarning && <p className="mt-6 text-center text-xs text-[var(--color-text-muted)]">No reset token in the link. Please request a new one.</p>}
             </main>
     );
 }
