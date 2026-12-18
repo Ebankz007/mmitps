@@ -1,14 +1,14 @@
-import http from "http";
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
 
 // Server-side HTTP POST helper — uses Node's http.request instead of fetch
-// because Next.js's fetch extension behaves differently in API route handlers
-// (e.g. different DNS resolution, connection pooling) that can cause the
-// backend login endpoint to return 404 even though direct fetch works.
+// because Next.js's fetch extension behaves differently in API route handlers.
+// http is required inside the function to avoid module-level import issues.
 function httpPost(url: string, body: string, headers: Record<string, string>): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const http = require("http");
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const req = http.request({
