@@ -3,44 +3,6 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
 
-// Server-side HTTP POST helper — uses Node's http.request instead of fetch
-// because Next.js's fetch extension behaves differently in API route handlers.
-// http is required inside the function to avoid module-level import issues.
-function httpPost(url: string, body: string, headers: Record<string, string>): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const http = require("http");
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(url);
-    const req = http.request({
-      hostname: parsed.hostname,
-      port: parsed.port,
-      path: parsed.pathname,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Length": Buffer.byteLength(body),
-        ...headers,
-      },
-    }, (res) => {
-      let data = "";
-      res.on("data", (chunk) => (data += chunk));
-      res.on("end", () => {
-        let json: any;
-        try { json = JSON.parse(data); } catch { json = {}; }
-        const status = res.statusCode || 0;
-        process.stdout.write(`[AUTH-DEBUG] HTTP POST ${url} -> ${status}\n`);
-        resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(json) });
-      });
-    });
-    req.on("error", (err) => {
-      console.error(`[DEBUG HTTP] POST ${url} -> ERROR: ${err.message} (${err.code || 'unknown'})`);
-      reject(err);
-    });
-    req.write(body);
-    req.end();
-  });
-}
-
 /**
  * THIS MODULE RUNS SERVER-SIDE (inside the NextAuth route handler), so it
  * cannot use NEXT_PUBLIC_API_URL: that variable is deliberately EMPTY so the
@@ -102,14 +64,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             async authorize(credentials) {
                 try {
-                    process.stdout.write(`[AUTH-DEBUG] CALLED\n`);
+                    console.log(`[AUTH-DEBUG] CALLED`);
                     // Logic for token-based login (Magic Link)
                     if (credentials?.token) {
                         const controller = new AbortController();
                         const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                        const res = await httpPost(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, JSON.stringify({ token: credentials.token }), {
-                            "X-Forwarded-Proto": "https",
+                        const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, {
+                            method: "POST",
+                            body: JSON.stringify({ token: credentials.token }),
+                            headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
                         });
                         
                         clearTimeout(timeoutId);
@@ -131,16 +95,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                    const res = await httpPost(`${SERVER_API_BASE}/api/v1/auth/login`, JSON.stringify({ email: credentials.email, password: credentials.password }), {
-                            "X-Forwarded-Proto": "https",
+                    const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/login`, {
+                            method: "POST",
+                            body: JSON.stringify({ email: credentials.email, password: credentials.password }),
+                            headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
                         });
 
                     clearTimeout(timeoutId);
                     const result = await res.json();
-                    process.stdout.write(`[AUTH-DEBUG] RESULT: ok=${res.ok} status=${res.status}\n`);
+                    console.log(`[AUTH-DEBUG] RESULT: ok=${res.ok} status=${res.status}`);
 
                     if (res.ok && result.success && result.data?.token) {
-                        process.stdout.write(`[AUTH-DEBUG] SUCCESS\n`);
+                        console.log(`[AUTH-DEBUG] SUCCESS`);
                         return {
                             id: result.data.user.id || result.data.user._id,
                             email: result.data.user.email,
@@ -151,7 +117,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     }
                     return null;
                 } catch (error) {
-                    process.stdout.write(`[AUTH-DEBUG] ERROR: ${error?.message || error}\n`);
+                    console.error(`[AUTH-DEBUG] ERROR: ${error?.message || error}`);
                     return null;
                 }
             },
