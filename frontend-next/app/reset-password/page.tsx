@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 import { useState, useEffect, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, ArrowLeft, CheckCircle2 } from "lucide.react";
+import { Lock, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { Suspense } from "react";
 
 function ResetPasswordContent() {
