@@ -1,7 +1,40 @@
+import http from "http";
 import NextAuth from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import GitHubProvider from "next-auth/providers/github";
+
+// Server-side HTTP POST helper — uses Node's http.request instead of fetch
+// because Next.js's fetch extension behaves differently in API route handlers
+// (e.g. different DNS resolution, connection pooling) that can cause the
+// backend login endpoint to return 404 even though direct fetch works.
+function httpPost(url: string, body: string, headers: Record<string, string>): Promise<{ status: number; json: () => Promise<any> }> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const req = http.request({
+      hostname: parsed.hostname,
+      port: parsed.port,
+      path: parsed.pathname,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+        ...headers,
+      },
+    }, (res) => {
+      let data = "";
+      res.on("data", (chunk) => (data += chunk));
+      res.on("end", () => {
+        let json: any;
+        try { json = JSON.parse(data); } catch { json = {}; }
+        resolve({ status: res.statusCode || 0, json: () => Promise.resolve(json) });
+      });
+    });
+    req.on("error", reject);
+    req.write(body);
+    req.end();
+  });
+}
 
 /**
  * THIS MODULE RUNS SERVER-SIDE (inside the NextAuth route handler), so it
@@ -69,16 +102,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                         const controller = new AbortController();
                         const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                        const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, {
-                            method: "POST",
-                            body: JSON.stringify({ token: credentials.token }),
-                            headers: {
-                                "Content-Type": "application/json",
-                                // Backend HTTPS redirect requires X-Forwarded-Proto when called
-                                // server-side over plain HTTP loopback (see server.js prod redirect).
-                                "X-Forwarded-Proto": "https",
-                            },
-                            signal: controller.signal,
+                        const res = await httpPost(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, JSON.stringify({ token: credentials.token }), {
+                            "X-Forwarded-Proto": "https",
                         });
                         
                         clearTimeout(timeoutId);
@@ -100,17 +125,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const controller = new AbortController();
                     const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-                    const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/login`, {
-                        method: "POST",
-                        body: JSON.stringify({ email: credentials.email, password: credentials.password }),
-                        headers: {
-                            "Content-Type": "application/json",
-                            // Backend HTTPS redirect requires X-Forwarded-Proto when called
-                            // server-side over plain HTTP loopback (see server.js prod redirect).
+                    const res = await httpPost(`${SERVER_API_BASE}/api/v1/auth/login`, JSON.stringify({ email: credentials.email, password: credentials.password }), {
                             "X-Forwarded-Proto": "https",
-                        },
-                        signal: controller.signal,
-                    });
+                        });
 
                     clearTimeout(timeoutId);
                     const result = await res.json();
