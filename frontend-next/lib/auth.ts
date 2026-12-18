@@ -28,8 +28,7 @@ function httpPost(url: string, body: string, headers: Record<string, string>): P
         let json: any;
         try { json = JSON.parse(data); } catch { json = {}; }
         const status = res.statusCode || 0;
-        process.stderr.write(`[DEBUG HTTP] POST ${url} -> ${status} ${res.statusMessage}\n`);
-        if (status >= 400) process.stderr.write(`[DEBUG HTTP] Response body: ${data.substring(0, 300)}\n`);
+        require("fs").appendFileSync("/tmp/auth-debug.log", `HTTP POST ${url} -> ${status}\n`);
         resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(json) });
       });
     });
@@ -103,7 +102,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             async authorize(credentials) {
                 try {
-                    process.stderr.write(`[DEBUG AUTH] SERVER_API_BASE=${SERVER_API_BASE}\n`);
+                    require("fs").appendFileSync("/tmp/auth-debug.log", `CALLED at ${new Date().toISOString()}\n`);
                     // Logic for token-based login (Magic Link)
                     if (credentials?.token) {
                         const controller = new AbortController();
@@ -138,10 +137,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
                     clearTimeout(timeoutId);
                     const result = await res.json();
-                    process.stderr.write(`[DEBUG AUTH] Login result: ok=${res.ok} status=${res.status} body=${JSON.stringify(result).substring(0, 300)}\n`);
+                    require("fs").appendFileSync("/tmp/auth-debug.log", `RESULT: ok=${res.ok} status=${res.status} body=${JSON.stringify(result).substring(0, 300)}\n`);
 
                     if (res.ok && result.success && result.data?.token) {
-                        process.stderr.write(`[DEBUG AUTH] Login successful\n`);
+                        require("fs").appendFileSync("/tmp/auth-debug.log", `SUCCESS\n`);
                         return {
                             id: result.data.user.id || result.data.user._id,
                             email: result.data.user.email,
@@ -152,7 +151,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     }
                     return null;
                 } catch (error) {
-                    process.stderr.write(`[DEBUG AUTH] ERROR: ${error?.message || error}\n`);
+                    require("fs").appendFileSync("/tmp/auth-debug.log", `ERROR: ${error?.message || error}\n`);
                     return null;
                 }
             },
