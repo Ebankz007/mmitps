@@ -64,7 +64,6 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             async authorize(credentials) {
                 try {
-                    console.log(`[AUTH-DEBUG] CALLED`);
                     // Logic for token-based login (Magic Link)
                     if (credentials?.token) {
                         const controller = new AbortController();
@@ -103,10 +102,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
                     clearTimeout(timeoutId);
                     const result = await res.json();
-                    console.log(`[AUTH-DEBUG] RESULT: ok=${res.ok} status=${res.status}`);
 
                     if (res.ok && result.success && result.data?.token) {
-                        console.log(`[AUTH-DEBUG] SUCCESS`);
                         return {
                             id: result.data.user.id || result.data.user._id,
                             email: result.data.user.email,
@@ -117,7 +114,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     }
                     return null;
                 } catch (error) {
-                    console.error(`[AUTH-DEBUG] ERROR: ${error?.message || error}`);
+                    console.error("Auth authorize error:", error);
                     return null;
                 }
             },
