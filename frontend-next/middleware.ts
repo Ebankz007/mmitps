@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 // ─── Protected route config ───────────────────────────────────────────────────
-const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/api/auth", "/api/v1/plans", "/api/v1/tiers", "/api/v1/cms", "/privacy", "/terms", "/contact", "/performance", "/events"];
+const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/api/auth", "/api/v1/plans", "/api/v1/tiers", "/api/v1/cms", "/privacy", "/terms", "/contact", "/performance", "/events"];
 
 const ADMIN_PATHS = ["/admin"];
 
