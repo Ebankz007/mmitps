@@ -125,7 +125,7 @@ function AIPairAnalysis({ pairs, focusPair }: { pairs: string[]; focusPair?: str
         setLoading(true); setError(""); setAnalysis(null);
         try {
             // Try backend, fall back to client-side mock if not configured
-            const res = await api.get(`/api/v1/ai/analysis/${selectedPair}?agent=${selectedAgent.id}`);
+            const res = await api.get(`/api/v1/analysis/${selectedPair}?agent=${selectedAgent.id}`);
             setAnalysis(res.data?.data || res.data);
         } catch {
             // Client-side mock so it always works even without backend

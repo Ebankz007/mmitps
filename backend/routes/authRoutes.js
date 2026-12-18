@@ -9,6 +9,7 @@ const {
     emailRules,
     resetPasswordRules,
     magicLinkVerifyRules,
+    socialSyncRules,
 } = require('../middleware/validators/authValidators');
 
 // POST /api/v1/auth/register
@@ -39,6 +40,7 @@ router.post('/magic-link', emailRules, authController.sendMagicLink);
 router.post('/verify-magic-link', magicLinkVerifyRules, authController.verifyMagicLink);
 
 // POST /api/v1/auth/social-sync
-router.post('/social-sync', authController.syncSocialUser);
+// Identity is verified against the OAuth provider before any JWT is issued.
+router.post('/social-sync', socialSyncRules, authController.syncSocialUser);
 
 module.exports = router;

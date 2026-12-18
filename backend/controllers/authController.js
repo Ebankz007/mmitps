@@ -57,7 +57,11 @@ exports.login = catchAsync(async (req, res) => {
 });
 
 exports.logout = catchAsync(async (req, res) => {
-  await AuthService.logout(req.body.refreshToken);
+  // Accept the refresh token from the body and/or the access token from the
+  // Authorization header, and revoke both so logout is real, not cosmetic.
+  const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const tokens = [req.body?.refreshToken, req.body?.token, bearer].filter(Boolean);
+  await Promise.all(tokens.map((t) => AuthService.logout(t)));
   res.status(200).json(new ApiResponse(true, null, 'Logged out successfully'));
 });
 
@@ -68,7 +72,7 @@ exports.getMe = catchAsync(async (req, res) => {
 
 exports.forgotPassword = catchAsync(async (req, res) => {
   await AuthService.forgotPassword(req.body.email);
-  res.status(200).json(new ApiResponse(true, null, 'Email sent'));
+  res.status(200).json(new ApiResponse(true, null, 'If the account exists, a reset link has been sent'));
 });
 
 exports.resetPassword = catchAsync(async (req, res) => {

@@ -18,6 +18,14 @@ const stripPassword = (user) => {
   return rest;
 };
 
+// Only these fields may cross the public registration boundary. Everything
+// else — especially role/isActive/emailVerified/id — is server-controlled.
+const REGISTER_ALLOWED_FIELDS = [
+  'email', 'password', 'firstName', 'lastName', 'phone', 'avatar', 'country',
+  'tierId', 'preferences',
+];
+const CANONICAL_FRONTEND_URL = process.env.FRONTEND_URL || 'https://mmitps.com';
+
 class AuthService {
   /** Register a new user */
   async register(userBody) {
@@ -25,9 +33,27 @@ class AuthService {
       throw ApiError.conflict('Email already taken');
     }
 
-    const { sponsorId, ...rest } = userBody;
+    // Whitelist — never spread the raw request body into the user record.
+    // This closes the public-registration privilege escalation where a caller
+    // could set role=super_admin / isActive / emailVerified in the payload.
+    const newUserPayload = {};
+    for (const key of REGISTER_ALLOWED_FIELDS) {
+      if (userBody[key] !== undefined) newUserPayload[key] = userBody[key];
+    }
+    const sponsorId = userBody.sponsorId;
 
-    const newUserPayload = { ...rest };
+    // Trust flags are always server-controlled.
+    newUserPayload.role = 'user';
+    newUserPayload.isActive = true;
+    newUserPayload.emailVerified = false;
+
+    // Only a bounded session preference is accepted from the client.
+    if (newUserPayload.preferences && typeof newUserPayload.preferences === 'object' && !Array.isArray(newUserPayload.preferences)) {
+      const sessionDuration = Number(newUserPayload.preferences.sessionDuration);
+      newUserPayload.preferences = Number.isFinite(sessionDuration) && sessionDuration > 0
+        ? { sessionDuration }
+        : {};
+    }
 
     // Contract preservation: Mongo-era clients send profile fields top-level
     // (firstName/lastName/phone/avatar/country). The PG schema stores them under
@@ -58,7 +84,7 @@ class AuthService {
     // Genealogy placement (MLM — Phase 4 wires this to ltree; failures are non-fatal)
     if (sponsorId) {
       try {
-        const GenealogyService = require('../mlm/GenealogyService');
+        const GenealogyService = require('./GenealogyService');
         await GenealogyService.placeUser(user.id, sponsorId, 'auto');
       } catch (error) {
         console.error('[pg auth] Failed to place user in genealogy tree:', error.message);
@@ -67,7 +93,7 @@ class AuthService {
 
     const tokens = await TokenService.generateAuthTokens(user);
 
-    const EmailService = require('../emailService');
+    const EmailService = require('./emailService');
     try {
       await EmailService.sendWelcomeEmail(user);
     } catch (error) {
@@ -89,6 +115,16 @@ class AuthService {
       throw ApiError.unauthorized('Incorrect email or password');
     }
 
+    // A deactivated account must never obtain new tokens.
+    if (user.isActive === false) {
+      throw ApiError.forbidden('Account is deactivated');
+    }
+    // Email verification is enforced only when explicitly enabled; enabling it
+    // before SMTP is configured would lock out every existing account.
+    if (process.env.REQUIRE_EMAIL_VERIFICATION === 'true' && user.emailVerified === false) {
+      throw ApiError.forbidden('Please verify your email before logging in');
+    }
+
     const tokens = await TokenService.generateAuthTokens(user);
     return { user: stripPassword(user), tokens };
   }
@@ -107,16 +143,19 @@ class AuthService {
     }
   }
 
-  /** Logout (stateless JWT — no server-side blacklist yet) */
-  async logout(refreshToken) {
+  /** Logout — revoke the supplied access/refresh token so it cannot be reused. */
+  async logout(token) {
+    if (!token) return true;
+    await TokenService.revokeToken(token);
     return true;
   }
 
   /** Forgot password — issue reset token */
   async forgotPassword(email) {
     const user = await UserRepository.findByEmail(email);
+    // Do not reveal whether an account exists — this closes user enumeration.
     if (!user) {
-      throw new ApiError(404, 'User not found');
+      return { sent: false };
     }
 
     const resetToken = crypto.randomBytes(20).toString('hex');
@@ -127,9 +166,8 @@ class AuthService {
       resetPasswordExpire: new Date(Date.now() + 10 * 60 * 1000), // 10 mins
     });
 
-    const EmailService = require('../emailService');
-    const frontendUrl = process.env.FRONTEND_URL || 'https://app.mmitps.com';
-    const resetUrl = `${frontendUrl}/reset-password?token=${resetToken}`;
+    const EmailService = require('./emailService');
+    const resetUrl = `${CANONICAL_FRONTEND_URL}/reset-password?token=${resetToken}`;
 
     try {
       await EmailService.sendPasswordReset(user, resetUrl);
@@ -138,8 +176,10 @@ class AuthService {
         resetPasswordToken: null,
         resetPasswordExpire: null,
       });
-      throw new ApiError(500, 'Email could not be sent');
+      // Fail loud: callers must not report "check your email" when nothing sent.
+      throw new ApiError(502, 'Password reset email could not be delivered');
     }
+    return { sent: true };
   }
 
   /** Reset password with token */
@@ -167,10 +207,9 @@ class AuthService {
   /** Send magic link */
   async sendMagicLink(email) {
     const token = TokenService.generateMagicLinkToken(email);
-    const frontendUrl = process.env.FRONTEND_URL || 'https://app.mmitps.com';
-    const magicLink = `${frontendUrl}/login/verify?token=${token}`;
+    const magicLink = `${CANONICAL_FRONTEND_URL}/login/verify?token=${token}`;
 
-    const EmailService = require('../emailService');
+    const EmailService = require('./emailService');
     await EmailService.sendEmail(
       email,
       'Your MMITPS Magic Link',
@@ -200,11 +239,17 @@ class AuthService {
     return { user: stripPassword(user), tokens };
   }
 
-  /** Sync user from social provider */
+  /**
+   * Sync a social user. The caller-supplied profile is NOT trusted: we verify
+   * the provider access token directly with the provider first. This closes
+   * the unauthenticated "mint a JWT for any email" vulnerability.
+   */
   async syncSocialUser(profile) {
-    const { email, firstName, lastName, provider } = profile;
-    let user = await UserRepository.findByEmail(email);
+    const SocialAuthVerifier = require('./SocialAuthVerifier');
+    const verified = await SocialAuthVerifier.verify(profile);
+    const { email, firstName, lastName, provider, providerId } = verified;
 
+    let user = await UserRepository.findByEmail(email);
     if (!user) {
       user = await UserRepository.create({
         email,
@@ -213,7 +258,13 @@ class AuthService {
         password: await hashPassword(crypto.randomBytes(16).toString('hex')),
         role: 'user',
         isActive: true,
+        emailVerified: true, // confirmed by the provider
+        socialIdentities: { [provider]: providerId },
       });
+    }
+
+    if (user.isActive === false) {
+      throw ApiError.forbidden('Account is deactivated');
     }
 
     const tokens = await TokenService.generateAuthTokens(user);

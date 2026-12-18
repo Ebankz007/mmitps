@@ -80,10 +80,16 @@ class EmailService {
         const fromName    = emailConfig.fromName || 'MMITPS';
         const fromAddress = emailConfig.fromAddress || emailConfig.user || 'noreply@mmitps.com';
 
-        // Mock mode: skip real send if credentials missing
-        if (!emailConfig.user && !emailConfig.sendgridApiKey && !emailConfig.mailgunApiKey) {
-            logger.warn(`💌 Email Mock: To: ${to} | Subject: ${subject}`);
-            return { mocked: true };
+        // Mock mode is a deliberate, admin-toggled fallback — never an accident
+        // of missing credentials. Missing real credentials must fail loud so a
+        // caller never tells a user "check your email" when nothing was sent.
+        const missingCreds = !emailConfig.user && !emailConfig.sendgridApiKey && !emailConfig.mailgunApiKey;
+        if (missingCreds && process.env.NODE_ENV === 'production') {
+            throw new Error('SMTP credentials are not configured — email cannot be delivered');
+        }
+        if (missingCreds) {
+            logger.warn(`💌 Email Mock (dev only): To: ${to} | Subject: ${subject}`);
+            return { mocked: true, delivered: false };
         }
 
         try {
@@ -95,13 +101,12 @@ class EmailService {
                 html
             });
             logger.info(`✅ Email sent → ${to} | ${subject}`);
-            return result;
+            return { ...result, delivered: true };
         } catch (error) {
             logger.error(`❌ Email send failed → ${to}: ${error.message}`);
             this.resetTransporter();
-            // Failing silently instead of throwing to prevent breaking user flows (e.g. registration)
-            // due to invalid SMTP credentials during pre-production testing.
-            return { failed: true, reason: error.message };
+            // Never swallow: callers must treat delivery as uncertain until told otherwise.
+            throw new Error(`Email delivery failed: ${error.message}`);
         }
     }
 

@@ -38,7 +38,7 @@ const webhookLimiter = rateLimit({
     max: 60, // 1 request per second average
     standardHeaders: true,
     legacyHeaders: false,
-    keyGenerator: (req) => req.headers['x-forwarded-for'] || req.ip, // Use real IP behind proxy
+    keyGenerator: (req) => req.ip, // req.ip already resolves X-Forwarded-For because `trust proxy` is set
     message: {
         success: false,
         message: 'Too many webhook requests'

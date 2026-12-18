@@ -1,3 +1,4 @@
+const bcrypt = require('bcryptjs');
 const UserRepository = require('../repositories/UserRepository');
 const ApiError = require('../utils/ApiError');
 
@@ -27,10 +28,13 @@ class AdminService {
             throw new ApiError(400, 'Email already registered');
         }
 
+        // Hash before persisting — staff must never be stored with plaintext passwords.
+        const passwordHash = await bcrypt.hash(password, 10);
+
         // Create the user directly
         const user = await UserRepository.create({
             email,
-            password,
+            password: passwordHash,
             role,
             username: username || email.split('@')[0],
             firstName,

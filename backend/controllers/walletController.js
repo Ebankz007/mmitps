@@ -9,6 +9,7 @@ const catchAsync = require('../utils/catchAsync');
 const ApiResponse = require('../utils/ApiResponse');
 const ApiError = require('../utils/ApiError');
 const ApiServiceManager = require('../services/ApiServiceManager');
+const PaymentService = require('../services/PaymentService');
 
 exports.getActivePaymentMethods = catchAsync(async (req, res) => {
   const config = await ApiServiceManager.getConfig();
@@ -38,10 +39,20 @@ exports.getBalance = catchAsync(async (req, res) => {
   }
 });
 
+/**
+ * Request a deposit. NO balance is changed here: we create a pending payment
+ * and only the signature-verified provider webhook can complete it.
+ */
 exports.deposit = catchAsync(async (req, res) => {
-  const { amount, currency, method } = req.body;
-  const result = await WalletService.deposit(req.user.id, amount, currency, method);
-  res.status(200).json(new ApiResponse(true, result, 'Deposit successful'));
+  const { amount, currency, provider } = req.body;
+  const checkout = await PaymentService.createCheckout({
+    userId: req.user.id,
+    amount,
+    currency: currency || 'USD',
+    kind: 'deposit',
+    provider,
+  });
+  res.status(200).json(new ApiResponse(true, checkout, 'Deposit checkout created — complete payment to credit wallet'));
 });
 
 exports.withdraw = catchAsync(async (req, res) => {
@@ -110,7 +121,7 @@ exports.adminUpdateWallet = catchAsync(async (req, res) => {
 
   if (!currency) throw new ApiError(400, 'Currency is required');
 
-  const { pool } = require('../../../db');
+  const { pool } = require('../../db');
   const wallet = await WalletService.getWallet(userId);
   const balances = wallet.balances || [];
   const idx = balances.findIndex((b) => b.currency === currency.toUpperCase());
@@ -131,7 +142,7 @@ exports.adminUpdateWallet = catchAsync(async (req, res) => {
 
 /** Admin: all user wallets (populated with user identity) */
 exports.getUserWallets = catchAsync(async (req, res) => {
-  const { pool } = require('../../../db');
+  const { pool } = require('../../db');
   const { rows } = await pool.query(
     `SELECT w.*, u.email, u.username, u.role
      FROM wallets w JOIN users u ON u.id = w.user_id

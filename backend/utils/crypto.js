@@ -1,7 +1,18 @@
 const crypto = require('crypto');
 
-// Use a secret key from environment variables or a fallback (for development)
-const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'vov7k799567995678912345678901234'; // Must be 32 characters
+// Use a secret key from environment variables. In production a missing key is
+// fatal — we never fall back to a guessable hardcoded secret.
+let ENCRYPTION_KEY = process.env.ENCRYPTION_KEY;
+if (!ENCRYPTION_KEY && process.env.NODE_ENV === 'production') {
+  throw new Error('FATAL: ENCRYPTION_KEY must be set in production');
+}
+if (!ENCRYPTION_KEY) {
+  const fallback = 'vov7k799567995678912345678901234';
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn('[crypto] ENCRYPTION_KEY not set — using DEVELOPMENT fallback. Do not deploy.');
+  }
+  ENCRYPTION_KEY = fallback;
+}
 const IV_LENGTH = 16; // For AES-CBC-256
 
 /**

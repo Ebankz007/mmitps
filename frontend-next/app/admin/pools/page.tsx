@@ -42,7 +42,7 @@ export default function TokenPoolManagementPage() {
     const fetchPools = useCallback(async () => {
         try {
             setLoading(true);
-            const res = await api.get("/api/v1/pools"); // Assuming this is the endpoint
+            const res = await api.get("/api/v1/tokenization/pools");
             setPools(res.data.data || []);
         } catch (error) {
             console.error("Failed to fetch pools:", error);

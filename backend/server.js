@@ -49,16 +49,28 @@ app.use(cors({
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
 }));
 
+// Canonical hosts allowed for HTTPS redirect and CSP connect targets.
+// Kept in sync with config/origins.js where practical.
+const CANONICAL_HOSTS = [
+  'mmitps.com',
+  'www.mmitps.com',
+];
+
 // Set security HTTP headers
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
             defaultSrc: ["'self'"],
-            scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"],
+            // 'unsafe-eval' removed; 'unsafe-inline' retained only because the
+            // Next.js frontend injects inline styles/scripts. Tighten further
+            // once the frontend migrates to CSP nonces/hashes.
+            scriptSrc: ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net"],
             styleSrc: ["'self'", "'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://fonts.googleapis.com"],
             fontSrc: ["'self'", "https://fonts.gstatic.com"],
-            imgSrc: ["'self'", "data:", "https:", "blob:"],
-            connectSrc: ["'self'", "https:", "wss:"],
+            imgSrc: ["'self'", "data:", "https:"],
+            // Do not allow connections to arbitrary https hosts — only same-origin
+            // plus the known media/CDN origins the frontend actually calls.
+            connectSrc: ["'self'", "https://mmitps.com", "https://www.mmitps.com", "wss://mmitps.com", "wss://www.mmitps.com", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
             frameSrc: ["'self'", "https://www.youtube.com", "https://player.vimeo.com"]
         }
     },
@@ -66,11 +78,13 @@ app.use(helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" }
 }));
 
-// Production HTTPS Redirect
+// Production HTTPS Redirect — never reflect an attacker-controlled Host header
+// back to the client (host-header injection). Always redirect to the canonical apex.
+const CANONICAL_SITE = 'https://mmitps.com';
 if (process.env.NODE_ENV === 'production') {
     app.use((req, res, next) => {
         if (req.header('x-forwarded-proto') !== 'https') {
-            res.redirect(`https://${req.header('host')}${req.url}`);
+            res.redirect(`${CANONICAL_SITE}${req.url}`);
         } else {
             next();
         }
@@ -84,6 +98,9 @@ if (process.env.NODE_ENV === 'production') {
 // `verify` hooks capture the raw body for webhook signature verification.
 app.use(express.json({ limit: '10mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: true, limit: '10mb', verify: (req, res, buf) => { req.rawBody = req.rawBody || buf; } }));
+
+// HTTP Parameter Pollution protection (query-string level).
+app.use(hpp());
 
 // Rate Limiting
 app.use('/api/v1/auth', authLimiter);
@@ -266,8 +283,17 @@ app.use((req, res, next) => {
 // Global Error Handler
 app.use((err, req, res, next) => {
     const statusCode = err.statusCode || 500;
-    const message = err.message || 'Internal Server Error';
     const isOperational = err.isOperational || false;
+    // Never leak internals: in production a non-operational 500 (a bug) is
+    // reported generically; operational errors carry their own safe message.
+    let message;
+    if (statusCode >= 500 && !isOperational) {
+        message = process.env.NODE_ENV === 'production'
+            ? 'Internal server error'
+            : (err.message || 'Internal Server Error');
+    } else {
+        message = err.message || 'Internal Server Error';
+    }
 
     // Log the error
     if (statusCode >= 500) {

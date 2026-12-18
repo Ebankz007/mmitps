@@ -78,7 +78,12 @@ export default function RegisterPage() {
             const result = await res.json();
 
             if (!res.ok) {
-                throw new Error(result.message || "Registration failed");
+                // express-validator failures carry field-level messages in `details`;
+                // showing only the generic message gave users a bare "Validation failed"
+                const details: string[] = Array.isArray(result?.details)
+                    ? result.details.map((d: { message?: string }) => d?.message).filter(Boolean)
+                    : [];
+                throw new Error(details.length ? details.join(" ") : result.message || "Registration failed");
             }
 
             // Simple mock of payment bypass/routing
@@ -265,6 +270,7 @@ export default function RegisterPage() {
                                     <input
                                         type={showPassword ? "text" : "password"}
                                         required
+                                        minLength={8}
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         className="w-full px-4 py-3 bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-lg text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-brand-500/50 transition-colors pr-12"
@@ -278,6 +284,7 @@ export default function RegisterPage() {
                                         {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                                     </button>
                                 </div>
+                                <p className="mt-1 text-[10px] font-bold text-[var(--color-text-muted)] uppercase tracking-widest">Minimum 8 characters</p>
                             </div>
 
                             <button

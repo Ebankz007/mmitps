@@ -135,6 +135,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                             lastName: (profile as { family_name?: string })?.family_name || (user.name?.split(" ").slice(1).join(" ")) || "",
                             provider: account.provider,
                             providerId: account.providerAccountId,
+                            accessToken: account.access_token,
                             avatar: user.image
                         }),
                         headers: { "Content-Type": "application/json" },

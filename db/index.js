@@ -3,9 +3,19 @@
 const { Pool } = require('pg');
 const { drizzle } = require('drizzle-orm/node-postgres');
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ||
-  'postgresql://mmitps_user:mmitps_dev_pass_2026@localhost:5433/mmitps_dev';
+let DATABASE_URL = process.env.DATABASE_URL;
+
+if (!DATABASE_URL && process.env.NODE_ENV === 'production') {
+  throw new Error('FATAL: DATABASE_URL must be set in production — refusing to start with a hardcoded fallback');
+}
+if (!DATABASE_URL) {
+  // Dev/local fallback only. Never commit or deploy this value.
+  const fallback = 'postgresql://mmitps_user:mmitps_dev_pass_2026@localhost:5433/mmitps_dev';
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn('[db] DATABASE_URL not set — using local dev fallback. Do not deploy.');
+  }
+  DATABASE_URL = fallback;
+}
 
 // Connection pool — sized for a trading platform workload.
 // Tune max/min based on production AApanel capacity.

@@ -5,6 +5,7 @@
 const SubscriptionRepository = require('../repositories/SubscriptionRepository');
 const PlanRepository = require('../repositories/PlanRepository');
 const UserRepository = require('../repositories/UserRepository');
+const PaymentService = require('./PaymentService');
 const ApiError = require('../utils/ApiError');
 
 class SubscriptionService {
@@ -20,7 +21,7 @@ class SubscriptionService {
     return PlanRepository.findActive();
   }
 
-  async subscribe(userId, planCode, serviceKey = null) {
+  async subscribe(userId, planCode, serviceKey = null, paymentReference = null) {
     // 1. Check if plan exists
     const plan = await PlanRepository.findByCode(planCode);
     if (!plan) {
@@ -31,6 +32,18 @@ class SubscriptionService {
     const user = await UserRepository.findById(userId);
     if (!user) {
       throw ApiError.notFound('User not found');
+    }
+
+    // 2b. A paid plan must have a payment confirmed by the gateway webhook.
+    // This is the fail-closed gate that replaces direct self-activation.
+    const price = Number(plan.price) || 0;
+    if (price > 0) {
+      await PaymentService.verifyCompletedPayment({
+        userId,
+        reference: paymentReference,
+        expectedAmount: price,
+        type: 'subscription',
+      });
     }
 
     // 3. Logic based on Plan Type

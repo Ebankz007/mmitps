@@ -121,7 +121,7 @@ export default function StrategiesPage() {
         setIsLoading(true);
 
         try {
-            const response = await api.get(`/resources/strategies/${id}`);
+            const response = await api.get(`/resource/strategies/${id}`);
             if (response.data?.success) {
                 setStrategyContent(response.data.data);
             } else {

@@ -9,6 +9,13 @@ const bcrypt = require('bcryptjs');
 
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
+// Dev/local only. Refuse to run in production so default seed credentials can
+// never be (re)written to a live environment.
+if (process.env.NODE_ENV === 'production') {
+  console.error('seedAuth.js will not run in production. Set admin credentials via the admin panel instead.');
+  process.exit(1);
+}
+
 const UserRepository = require('./repositories/UserRepository');
 const { pool } = require('../db');
 

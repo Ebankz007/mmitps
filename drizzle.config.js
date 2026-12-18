@@ -7,7 +7,7 @@ module.exports = defineConfig({
   schema: './db/schema/*.js',
   out: './db/migrations',
   dbCredentials: {
-    url: process.env.DATABASE_URL || 'postgresql://mmitps_user:mmitps_dev_pass_2026@localhost:5433/mmitps_dev',
+    url: process.env.DATABASE_URL,
   },
   strict: true,
   verbose: true,

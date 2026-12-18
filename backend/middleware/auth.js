@@ -29,6 +29,12 @@ const protect = catchAsync(async (req, res, next) => {
       throw ApiError.unauthorized('User belonging to this token no longer exists');
     }
 
+    // A deactivated account must not be able to use an already-issued token.
+    if (user.isActive === false) {
+      logger.warn(`[AUTH-PG] Blocked deactivated user ${payload.sub} on ${req.originalUrl}`);
+      throw ApiError.forbidden('Account is deactivated');
+    }
+
     req.user = user;
     next();
   } catch (error) {
@@ -37,14 +43,43 @@ const protect = catchAsync(async (req, res, next) => {
   }
 });
 
+// Role hierarchy: a higher role implicitly satisfies every lower role.
+// The old exact-equality check made `super_admin` get 403 on every route that
+// required `admin` — the exact opposite of what a hierarchy means.
+const ROLE_RANK = {
+  user: 1,
+  support_agent: 2,
+  support: 2,
+  moderator: 3,
+  admin: 4,
+  super_admin: 5,
+};
+
+// Aliases so legacy `support` and current `support_agent` are interchangeable.
+const ROLE_ALIASES = { support: 'support_agent' };
+
+const normalizeRole = (role) => ROLE_ALIASES[role] || role;
+
+/** Does `userRole` satisfy any of the required `roles`? */
+const roleSatisfies = (userRole, roles) => {
+  const actual = normalizeRole(userRole);
+  const actualRank = ROLE_RANK[actual];
+  return roles.some((required) => {
+    const wanted = normalizeRole(required);
+    if (actual === wanted) return true;
+    const wantedRank = ROLE_RANK[wanted];
+    return actualRank !== undefined && wantedRank !== undefined && actualRank > wantedRank;
+  });
+};
+
 const authorize = (...roles) => {
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    if (!req.user || !roleSatisfies(req.user.role, roles)) {
       throw ApiError.forbidden('Not authorized to access this route');
     }
     next();
   };
 };
 
-module.exports = { protect, authorize, restrictTo: authorize };
+module.exports = { protect, authorize, restrictTo: authorize, roleSatisfies };
 

@@ -1,6 +1,40 @@
 const SystemConfigRepository = require('../repositories/SystemConfigRepository');
 const logger = require('../utils/logger');
 
+// The admin UI receives masked secrets. If it PUTs the whole object back,
+// the mask must never become the stored credential. These helpers merge an
+// incoming config with the current one, keeping real values wherever the
+// client sent a mask placeholder.
+const isSecretField = (key) =>
+  /key|secret|pass|token|password|credential/i.test(String(key));
+
+const isMaskPlaceholder = (value) => {
+  if (typeof value !== 'string') return false;
+  return /^\*{4,}$/.test(value) ||
+    /^[A-Za-z0-9]{1,6}\.{2,}[A-Za-z0-9]{1,6}$/.test(value) ||
+    /^x{2,}\.*x*$/i.test(value);
+};
+
+function mergePreservingSecrets(incoming, current) {
+  if (Array.isArray(incoming) || incoming === null || typeof incoming !== 'object') {
+    return incoming;
+  }
+  const base = current && typeof current === 'object' && !Array.isArray(current) ? current : {};
+  const out = { ...base };
+  for (const [key, value] of Object.entries(incoming)) {
+    if (isSecretField(key) && isMaskPlaceholder(value)) {
+      // Keep the existing real credential.
+      continue;
+    }
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      out[key] = mergePreservingSecrets(value, base[key]);
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 class ApiServiceManager {
     constructor() {
         this.configKey = 'api_service_manager';
@@ -175,8 +209,11 @@ class ApiServiceManager {
      */
     async updateConfig(newValue, userId) {
         const existing = await SystemConfigRepository.findByKey(this.configKey);
+        const safeValue = existing
+            ? mergePreservingSecrets(newValue, existing.value)
+            : newValue;
         const data = {
-            value: newValue,
+            value: safeValue,
             lastModifiedById: userId
         };
 
@@ -191,6 +228,9 @@ class ApiServiceManager {
                 ...data
             });
         }
+
+        // Credentials may have changed — force the SMTP transporter to rebuild.
+        try { require('./emailService').resetTransporter(); } catch (_) {}
 
         logger.info(`API Service Manager config updated by ${userId}`);
         return config.value;
