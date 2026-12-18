@@ -67,7 +67,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                         const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/verify-magic-link`, {
                             method: "POST",
                             body: JSON.stringify({ token: credentials.token }),
-                            headers: { "Content-Type": "application/json" },
+                            headers: {
+                                "Content-Type": "application/json",
+                                // Backend HTTPS redirect requires X-Forwarded-Proto when called
+                                // server-side over plain HTTP loopback (see server.js prod redirect).
+                                "X-Forwarded-Proto": "https",
+                            },
                             signal: controller.signal,
                         });
                         
@@ -93,7 +98,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
                     const res = await fetch(`${SERVER_API_BASE}/api/v1/auth/login`, {
                         method: "POST",
                         body: JSON.stringify({ email: credentials.email, password: credentials.password }),
-                        headers: { "Content-Type": "application/json" },
+                        headers: {
+                            "Content-Type": "application/json",
+                            // Backend HTTPS redirect requires X-Forwarded-Proto when called
+                            // server-side over plain HTTP loopback (see server.js prod redirect).
+                            "X-Forwarded-Proto": "https",
+                        },
                         signal: controller.signal,
                     });
 
