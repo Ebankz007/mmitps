@@ -8,7 +8,7 @@ import GitHubProvider from "next-auth/providers/github";
 // because Next.js's fetch extension behaves differently in API route handlers
 // (e.g. different DNS resolution, connection pooling) that can cause the
 // backend login endpoint to return 404 even though direct fetch works.
-function httpPost(url: string, body: string, headers: Record<string, string>): Promise<{ status: number; json: () => Promise<any> }> {
+function httpPost(url: string, body: string, headers: Record<string, string>): Promise<{ ok: boolean; status: number; json: () => Promise<any> }> {
   return new Promise((resolve, reject) => {
     const parsed = new URL(url);
     const req = http.request({
@@ -27,10 +27,16 @@ function httpPost(url: string, body: string, headers: Record<string, string>): P
       res.on("end", () => {
         let json: any;
         try { json = JSON.parse(data); } catch { json = {}; }
-        resolve({ status: res.statusCode || 0, json: () => Promise.resolve(json) });
+        const status = res.statusCode || 0;
+        console.log(`[DEBUG HTTP] POST ${url} -> ${status} ${res.statusMessage}`);
+        if (status >= 400) console.log(`[DEBUG HTTP] Response body: ${data.substring(0, 300)}`);
+        resolve({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(json) });
       });
     });
-    req.on("error", reject);
+    req.on("error", (err) => {
+      console.error(`[DEBUG HTTP] POST ${url} -> ERROR: ${err.message} (${err.code || 'unknown'})`);
+      reject(err);
+    });
     req.write(body);
     req.end();
   });
@@ -97,6 +103,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             },
             async authorize(credentials) {
                 try {
+                    console.log(`[DEBUG AUTH] SERVER_API_BASE=${SERVER_API_BASE}`);
                     // Logic for token-based login (Magic Link)
                     if (credentials?.token) {
                         const controller = new AbortController();
