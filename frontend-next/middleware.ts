@@ -4,7 +4,10 @@ import { NextResponse } from "next/server";
 // ─── Protected route config ───────────────────────────────────────────────────
 const PUBLIC_PATHS = ["/login", "/register", "/forgot-password", "/reset-password", "/api/auth", "/api/v1/plans", "/api/v1/tiers", "/api/v1/cms", "/privacy", "/terms", "/contact", "/performance", "/events"];
 
-const ADMIN_PATHS = ["/admin"];
+// /dashboard/admin/* hosts legacy admin screens (tiers, modules, coupons);
+// they must be role-gated in the frontend just like /admin, otherwise regular
+// users land on pages whose APIs all return 403 and which hang on loading.
+const ADMIN_PATHS = ["/admin", "/dashboard/admin"];
 
 function isPublic(pathname: string): boolean {
     if (pathname === "/") return true;

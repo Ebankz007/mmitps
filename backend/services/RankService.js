@@ -317,9 +317,20 @@ class RankService {
   /** Get rank progress for a user. */
   async getRankProgress(userId) {
     try {
-      const node = await MLMTreeNodeRepository.findByUserId(userId);
+      let node = await MLMTreeNodeRepository.findByUserId(userId);
       if (!node) {
-        throw new ApiError(404, 'User not found in genealogy tree');
+        // Users who registered without a sponsor (and legacy accounts) may
+        // not have a tree node yet. Report zero-progress Starter instead of
+        // 404ing their rank dashboard.
+        const starter = await MLMRankRepository.findByLevel(0).catch(() => null)
+          || await MLMRankRepository.findByName('Starter').catch(() => null);
+        node = {
+          rank: starter?.name || 'Starter',
+          personalVolume: 0,
+          groupVolume: 0,
+          leftLegVolume: 0,
+          rightLegVolume: 0,
+        };
       }
 
       const currentRank = await MLMRankRepository.findByName(node.rank);
@@ -327,7 +338,7 @@ class RankService {
 
       if (!nextRank) {
         return {
-          currentRank: currentRank.name,
+          currentRank: currentRank?.name || node.rank,
           atMaxRank: true,
           progress: null,
         };
@@ -348,7 +359,7 @@ class RankService {
       progress.activeDirects = this.calculateProgress(activeDirects.length, req.activeDirects);
 
       return {
-        currentRank: currentRank.name,
+        currentRank: currentRank?.name || node.rank,
         nextRank: nextRank.name,
         atMaxRank: false,
         progress,
