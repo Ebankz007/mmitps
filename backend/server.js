@@ -172,6 +172,7 @@ const upgradeRoutes = require('./routes/finance/upgradeRoutes');
 const publicTierRoutes = require('./routes/publicTierRoutes');
 const helpCenterRoutes = require('./routes/helpCenterRoutes');
 const webhookRoutes = require('./routes/webhookRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
@@ -218,6 +219,7 @@ app.use('/api/v1/tiers', publicTierRoutes);
 app.use('/api/v1/help-center', helpCenterRoutes);
 app.use('/api/v1/site-content', require('./routes/siteContentRoutes'));
 app.use('/api/v1/webhooks', webhookRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 
 // Public plans endpoint (no auth required - for landing page pricing)
 app.get('/api/v1/plans', async (req, res) => {

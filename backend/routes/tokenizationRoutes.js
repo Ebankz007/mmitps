@@ -14,6 +14,8 @@ router.post('/invest', tokenizationController.invest);
 
 // Admin routes
 router.post('/pools', authorize('admin', 'super_admin'), tokenizationController.createPool);
+router.put('/pools/:id', authorize('admin', 'super_admin'), tokenizationController.updatePool);
+router.delete('/pools/:id', authorize('admin', 'super_admin'), tokenizationController.deletePool);
 
 module.exports = router;
 

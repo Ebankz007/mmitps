@@ -13,6 +13,7 @@ const walletController = require('../controllers/walletController');
 const adminEducationController = require('../controllers/adminEducationController');
 const adminEmailController = require('../controllers/adminEmailController');
 const couponController = require('../controllers/couponController');
+const tokenizationController = require('../controllers/tokenizationController');
 const { uploadLimiter } = require('../middleware/rateLimit');
 const { protect, authorize } = require('../middleware/auth');
 
@@ -21,6 +22,7 @@ router.use(authorize('admin', 'super_admin'));
 
 // User Management
 router.get('/users', adminUserController.getUsers);
+router.get('/users/:id', adminUserController.getUserById);
 router.post('/users', authorize('super_admin'), adminUserController.createStaff); // Create staff
 router.patch('/users/:id/status', adminUserController.updateUserStatus);
 router.patch('/users/:id/role', authorize('super_admin'), adminUserController.updateUserRole); // Update role
@@ -102,6 +104,10 @@ router.get('/trading/subscriptions', adminTradingController.getAllSubscriptions)
 // C-Book Management
 router.post('/trading/c-book/follow', adminTradingController.createCBookSubscription);
 router.post('/trading/accounts', protect, authorize('admin'), adminTradingController.addTradingAccount);
+
+// Token Pool Management (alias used by the admin pools UI)
+router.put('/pools/:id', tokenizationController.updatePool);
+router.delete('/pools/:id', tokenizationController.deletePool);
 
 // Financial Management
 router.get('/financial/currencies', walletController.getSupportedCurrencies);

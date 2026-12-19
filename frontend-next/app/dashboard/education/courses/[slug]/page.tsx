@@ -44,9 +44,22 @@ export default function CoursePlayerPage({ params }: { params: Promise<{ slug: s
             setLoading(true);
             try {
                 const data = await educationService.getCourseBySlug(slug);
-                setCourse(data);
-                if (data?.curriculum?.length > 0) {
-                    setExpandedSections([data.curriculum[0]._id]);
+                // Normalize PG `id` fields to the `_id` shape this UI expects.
+                const normalized = data ? {
+                    ...data,
+                    _id: data._id || (data as any).id,
+                    curriculum: (data.curriculum ?? []).map((section: any) => ({
+                        ...section,
+                        _id: section._id || section.id,
+                        lessons: (section.lessons ?? []).map((lesson: any) => ({
+                            ...lesson,
+                            _id: lesson._id || lesson.id,
+                        })),
+                    })),
+                } : data;
+                setCourse(normalized);
+                if (normalized?.curriculum?.length > 0) {
+                    setExpandedSections([normalized.curriculum[0]._id]);
                 }
             } catch (error) {
                 console.error("Failed to load course details:", error);
@@ -196,7 +209,7 @@ export default function CoursePlayerPage({ params }: { params: Promise<{ slug: s
                                         className="w-full p-6 text-left flex items-center justify-between hover:bg-white/[0.02] transition-colors"
                                     >
                                         <div className="space-y-1">
-                                            <span className="text-[9px] font-black text-[#8B5CF6] uppercase tracking-[0.2em] block">Section {section.title.split(' ')[0]}</span>
+                                            <span className="text-[9px] font-black text-[#8B5CF6] uppercase tracking-[0.2em] block">Section {(section.title || "Untitled").split(' ')[0]}</span>
                                             <span className="text-xs font-black text-white uppercase tracking-tight line-clamp-1">{section.title}</span>
                                         </div>
                                         {expandedSections.includes(section._id) ? <ChevronUp size={14} className="text-gray-500" /> : <ChevronDown size={14} className="text-gray-500" />}
@@ -204,7 +217,7 @@ export default function CoursePlayerPage({ params }: { params: Promise<{ slug: s
 
                                     {expandedSections.includes(section._id) && (
                                         <div className="bg-black/40 px-6 pb-6 space-y-2">
-                                            {section.lessons.map((lesson) => (
+                                            {(section.lessons ?? []).map((lesson) => (
                                                 <button
                                                     key={lesson._id}
                                                     disabled={!enrolled}
@@ -238,7 +251,7 @@ export default function CoursePlayerPage({ params }: { params: Promise<{ slug: s
                         </div>
                         <div>
                             <div className="text-[9px] font-black text-[#8B5CF6] uppercase tracking-widest mb-1">Chief Instructor</div>
-                            <h4 className="text-sm font-black text-white uppercase tracking-tight">{course.instructor.name}</h4>
+                            <h4 className="text-sm font-black text-white uppercase tracking-tight">{course.instructor?.name || "MMITPS Academy"}</h4>
                             <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Quantitative Analyst</p>
                         </div>
                     </div>

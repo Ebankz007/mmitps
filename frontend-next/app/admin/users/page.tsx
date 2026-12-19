@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface User {
     _id: string;
+    id?: string;
     email: string;
     username?: string;
     role: string;
@@ -19,6 +20,8 @@ interface User {
 }
 
 interface Meta { total: number; page: number; pages: number; }
+
+const uid = (u: any) => u?.id || u?._id;
 
 // ─── Role badge helper ────────────────────────────────────────────────────────
 function RoleBadge({ role }: { role: string }) {
@@ -75,8 +78,8 @@ export default function AdminUsersPage() {
         if (selected) {
             setLoadingProfile(true);
             Promise.all([
-                AdminTradingAPI.getProviderByUserId(selected._id),
-                AdminTradingAPI.getAccountsByUserId(selected._id)
+                AdminTradingAPI.getProviderByUserId(uid(selected)),
+                AdminTradingAPI.getAccountsByUserId(uid(selected))
             ]).then(([pRes, aRes]) => {
                 setProviderProfile(pRes.data);
                 setTradingAccounts(aRes.data);
@@ -93,7 +96,7 @@ export default function AdminUsersPage() {
         setActionLoading(true);
         try {
             const currentStatus = providerProfile?.isProvider || false;
-            const res = await AdminTradingAPI.toggleProviderStatus(selected._id, !currentStatus);
+            const res = await AdminTradingAPI.toggleProviderStatus(uid(selected), !currentStatus);
             setProviderProfile(res.data);
         } catch (err) {
             console.error("Failed to toggle provider status", err);
@@ -106,7 +109,7 @@ export default function AdminUsersPage() {
         if (!providerProfile) return;
         setActionLoading(true);
         try {
-            const res = await AdminTradingAPI.toggleVerification(providerProfile._id, !providerProfile.verified);
+            const res = await AdminTradingAPI.toggleVerification(uid(providerProfile), !providerProfile.verified);
             setProviderProfile(res.data);
         } catch (err) {
             console.error("Failed to toggle verification", err);
@@ -124,8 +127,10 @@ export default function AdminUsersPage() {
 
             const res = await api.get("/api/v1/admin/users", { params });
             const data = res.data.data ?? res.data;
-            setUsers(Array.isArray(data) ? data : data.users ?? []);
+            const list = (Array.isArray(data) ? data : data.users ?? []).map((u: any) => ({ ...u, _id: u._id || u.id }));
+            setUsers(list);
             if (res.data.pagination) setMeta(res.data.pagination);
+            else setMeta((prev) => ({ ...prev, total: list.length }));
         } catch (err) {
             console.error("Failed to fetch users", err);
         } finally {
@@ -138,7 +143,8 @@ export default function AdminUsersPage() {
     async function toggleStatus(user: User) {
         setActionLoading(true);
         try {
-            await api.put(`/api/v1/admin/users/${user._id}`, { isActive: !user.isActive });
+            const id = uid(user);
+            await api.patch(`/api/v1/admin/users/${id}/status`, { isActive: !user.isActive, status: !user.isActive ? "active" : "inactive" });
             setUsers((prev) =>
                 prev.map((u) => (u._id === user._id ? { ...u, isActive: !u.isActive } : u))
             );

@@ -28,14 +28,8 @@ import { useVolumeMomentum, useOpenInterest } from "@/hooks/use-volume";
 import { useSeasonality } from "@/hooks/use-seasonality";
 import { clsx } from "clsx";
 
-// Mock Heatmap Data for the Matrix
-const MOCK_CORRELATION = [
-    { name: 'EUR/USD', 'EUR/USD': 1.0, 'Gold': -0.23, 'Silver': -0.18, 'S&P500': 0.45, 'BTC': 0.12 },
-    { name: 'Gold', 'EUR/USD': -0.23, 'Gold': 1.0, 'Silver': 0.89, 'S&P500': -0.34, 'BTC': 0.56 },
-    { name: 'Silver', 'EUR/USD': -0.18, 'Gold': 0.89, 'Silver': 1.0, 'S&P500': -0.28, 'BTC': 0.48 },
-    { name: 'S&P500', 'EUR/USD': 0.45, 'Gold': -0.34, 'Silver': -0.28, 'S&P500': 1.0, 'BTC': 0.23 },
-    { name: 'BTC', 'EUR/USD': 0.12, 'Gold': 0.56, 'Silver': 0.48, 'S&P500': 0.23, 'BTC': 1.0 },
-];
+// Correlation matrix is populated only when the live volume service returns data.
+const MOCK_CORRELATION: any[] = [];
 
 export default function VolumeProMaxPage() {
     const [selectedMarket, setSelectedMarket] = useState("Gold");
@@ -246,6 +240,9 @@ export default function VolumeProMaxPage() {
                         </div>
                     </div>
 
+                    {MOCK_CORRELATION.length === 0 && (
+                        <p className="text-sm text-gray-400">Live correlation data is unavailable right now.</p>
+                    )}
                     <div className="overflow-x-auto overflow-y-hidden">
                         <table className="w-full text-left border-separate border-spacing-2">
                             <thead>

@@ -40,3 +40,13 @@ exports.getPoolsByCategory = catchAsync(async (req, res) => {
     res.status(200).json(new ApiResponse(true, pools, `Active ${category} pools retrieved`));
 });
 
+exports.updatePool = catchAsync(async (req, res) => {
+    const pool = await TokenPoolService.updatePool(req.params.id, req.body);
+    res.status(200).json(new ApiResponse(true, pool, 'Token Pool updated'));
+});
+
+exports.deletePool = catchAsync(async (req, res) => {
+    const pool = await TokenPoolService.deletePool(req.params.id);
+    res.status(200).json(new ApiResponse(true, { id: pool.id, _id: pool._id || pool.id }, 'Token Pool deleted'));
+});
+

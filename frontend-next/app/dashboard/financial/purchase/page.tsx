@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     ShoppingBag,
     Check,
@@ -24,6 +24,7 @@ function cn(...inputs: ClassValue[]) {
 
 interface Plan {
     _id: string;
+    id?: string;
     name: string;
     code: string;
     price: number;
@@ -40,16 +41,41 @@ export default function PurchasePage() {
     const [loading, setLoading] = useState(true);
     const [purchasing, setPurchasing] = useState<string | null>(null);
     const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+    const returnHandled = useRef(false);
 
     useEffect(() => {
         fetchPlans();
+    }, []);
+
+    useEffect(() => {
+        if (returnHandled.current) return;
+        returnHandled.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const reference = params.get("payment_reference");
+        const planCode = params.get("planCode");
+        if (params.get("payment_status") === "success" && reference && planCode) {
+            (async () => {
+                try {
+                    await api.post("/api/v1/subscriptions/subscribe", { planCode, paymentReference: reference });
+                    toast.success("Payment confirmed — subscription activated.");
+                    await extendSession();
+                } catch (err: any) {
+                    toast.error(err.response?.data?.message || "Payment received, but subscription activation is pending webhook verification.");
+                } finally {
+                    window.history.replaceState({}, "", window.location.pathname);
+                }
+            })();
+        } else if (params.get("payment_status") === "cancelled") {
+            toast.error("Subscription payment cancelled.");
+            window.history.replaceState({}, "", window.location.pathname);
+        }
     }, []);
 
     const fetchPlans = async () => {
         try {
             const res = await api.get("/api/v1/subscriptions/plans");
             if (res.data.success) {
-                setPlans(res.data.data);
+                setPlans((res.data.data || []).map((p: any) => ({ ...p, _id: p._id || p.id })));
             }
         } catch (err) {
             console.error("Failed to fetch plans", err);
@@ -60,8 +86,25 @@ export default function PurchasePage() {
     };
 
     const handlePurchase = async (plan: Plan) => {
-        setPurchasing(plan._id);
+        const planId = (plan as any).id || plan._id;
+        setPurchasing(planId);
         try {
+            if (Number(plan.price) > 0) {
+                const res = await api.post("/api/v1/subscriptions/checkout", {
+                    planCode: plan.code,
+                });
+                const checkout = res.data?.data;
+                if (checkout?.checkoutUrl) {
+                    window.location.href = checkout.checkoutUrl;
+                    return;
+                }
+                if (checkout?.reference) {
+                    toast.info(`Checkout created (${checkout.reference}). Complete payment to activate your subscription.`);
+                    return;
+                }
+                throw new Error("Payment provider did not return a checkout session.");
+            }
+
             const res = await api.post("/api/v1/subscriptions/subscribe", {
                 planCode: plan.code,
                 billingCycle
@@ -73,86 +116,37 @@ export default function PurchasePage() {
             }
         } catch (err: any) {
             console.error("Purchase failed", err);
-            toast.error(err.response?.data?.message || "Purchase failed. Please check your eligibility.");
+            toast.error(err.response?.data?.message || err.message || "Purchase failed. Please check your eligibility.");
         } finally {
             setPurchasing(null);
         }
     };
 
-    const tiers = [
-        {
-            name: "STARTER",
-            price: 0,
-            desc: "Forever free",
-            features: [
-                { text: "5 Basic Calculators", included: true },
-                { text: "3 Trading Strategies", included: true },
-                { text: "Basic Market Data", included: true },
-                { text: "Copy Trading", included: false },
-                { text: "AI Analysis", included: false },
-                { text: "Priority Support", included: false },
-            ],
-            buttonText: "Current Plan",
-            isCurrent: user?.tier?.toLowerCase() === 'free' || !user?.tier,
-            style: "border-[var(--color-border)] bg-[#0B0E14]",
-            textColor: "text-[var(--color-text-primary)]"
-        },
-        {
-            name: "BASIC",
-            price: 19,
-            desc: "Billed monthly",
-            features: [
-                { text: "All 30+ Calculators", included: true },
-                { text: "15 Trading Strategies", included: true },
-                { text: "Real-time Market Data", included: true },
-                { text: "Basic Copy Trading", included: true },
-                { text: "AI Analysis", included: false },
-                { text: "Priority Support", included: false },
-            ],
-            buttonText: "Subscribe",
-            isCurrent: user?.tier?.toLowerCase() === 'basic',
-            style: "border-[var(--color-border)] bg-[#0B0E14]",
-            buttonStyle: "bg-gradient-to-r from-blue-600 to-brand-600",
-            textColor: "text-brand-500"
-        },
-        {
-            name: "PROFESSIONAL",
-            price: 49,
-            desc: "Billed monthly",
-            popular: true,
-            features: [
-                { text: "Everything in Basic", included: true },
-                { text: "All 31 Strategies", included: true },
-                { text: "AI Market Analysis", included: true },
-                { text: "Full Copy Trading", included: true },
-                { text: "Trade Journal Pro", included: true },
-                { text: "Priority Support", included: true },
-            ],
-            buttonText: "Subscribe Now",
-            isCurrent: user?.tier?.toLowerCase() === 'professional',
-            style: "border-[#10b981]/50 bg-[#0B0E14] shadow-[0_0_30px_rgba(99,102,241,0.1)]",
-            buttonStyle: "bg-gradient-to-r from-brand-500 to-brand-400",
-            textColor: "text-[#10b981]"
-        },
-        {
-            name: "ENTERPRISE",
-            price: 149,
-            desc: "Billed monthly",
-            features: [
-                { text: "Everything in Pro", included: true },
-                { text: "White-label Options", included: true },
-                { text: "API Access", included: true },
-                { text: "Dedicated VPS", included: true },
-                { text: "Personal Account Manager", included: true },
-                { text: "24/7 Phone Support", included: true },
-            ],
-            buttonText: "Contact Sales",
-            isCurrent: user?.tier?.toLowerCase() === 'enterprise',
-            style: "border-[var(--color-border)] bg-[#0B0E14]",
-            buttonStyle: "bg-gradient-to-r from-brand-500 to-rose-500",
-            textColor: "text-brand-500"
-        }
+    const tierStyles = [
+        { style: "border-[var(--color-border)] bg-[#0B0E14]", buttonStyle: "", textColor: "text-[var(--color-text-primary)]" },
+        { style: "border-[#10b981]/50 bg-[#0B0E14] shadow-[0_0_30px_rgba(99,102,241,0.1)]", buttonStyle: "bg-gradient-to-r from-brand-500 to-brand-400", textColor: "text-[#10b981]" },
+        { style: "border-[var(--color-border)] bg-[#0B0E14]", buttonStyle: "bg-gradient-to-r from-blue-600 to-brand-600", textColor: "text-brand-500" },
+        { style: "border-[var(--color-border)] bg-[#0B0E14]", buttonStyle: "bg-gradient-to-r from-brand-500 to-rose-500", textColor: "text-brand-500" },
     ];
+    const tiers = plans.map((plan, idx) => {
+        const features = Array.isArray(plan.features)
+            ? plan.features.map((f: any) => ({ text: String(f), included: true }))
+            : plan.features && typeof plan.features === "object"
+                ? Object.entries(plan.features).map(([k, v]: any) => ({ text: k, included: Boolean(v) }))
+                : [{ text: `${plan.name} membership access`, included: true }];
+        const currentName = (user?.tier || "").toLowerCase();
+        return {
+            name: plan.name.toUpperCase(),
+            price: Number(plan.price) || 0,
+            desc: plan.interval === "lifetime" ? "One-time payment" : `Billed ${plan.interval}`,
+            popular: plans.length > 1 && idx === plans.length - 1,
+            features,
+            buttonText: Number(plan.price) === 0 ? "Current Plan" : "Subscribe Now",
+            isCurrent: currentName === plan.name.toLowerCase() || currentName === String(plan.code || "").toLowerCase(),
+            plan,
+            ...tierStyles[idx % tierStyles.length],
+        };
+    });
 
     const faqs = [
         {
@@ -240,8 +234,8 @@ export default function PurchasePage() {
                         <div className="text-center mb-10">
                             <span className={cn("text-[10px] font-black uppercase tracking-[0.2em] mb-4 block", t.textColor)}>{t.name}</span>
                             <div className="text-5xl font-black text-[var(--color-text-primary)] tracking-tighter mb-1">
-                                {t.price === 0 ? "Free" : `$${billingCycle === 'yearly' ? Math.floor(t.price * 0.8) : t.price}`}
-                                {t.price > 0 && <span className="text-xs text-gray-500 font-bold ml-1">/mo</span>}
+                                {t.price === 0 ? "Free" : `$${t.price.toLocaleString()}`}
+                                {t.price > 0 && t.plan?.interval && t.plan.interval !== "lifetime" && <span className="text-xs text-gray-500 font-bold ml-1">/{t.plan.interval}</span>}
                             </div>
                             <p className="text-gray-500 text-[10px] font-bold uppercase tracking-widest">{t.desc}</p>
                         </div>
@@ -260,16 +254,10 @@ export default function PurchasePage() {
                         </div>
 
                         <button
-                            disabled={t.isCurrent || (t.name === "ENTERPRISE" && !purchasing)}
+                            disabled={t.isCurrent || !t.plan}
                             onClick={() => {
-                                if (t.name === "ENTERPRISE") {
-                                    window.open("mailto:support@mmitps.com?subject=Enterprise Plan Inquiry");
-                                } else {
-                                    // Map tier to plan from API
-                                    const matchingPlan = plans.find(p => p.name.toUpperCase() === t.name);
-                                    if (matchingPlan) handlePurchase(matchingPlan);
-                                    else toast.error("Plan configuration not found on server");
-                                }
+                                if (t.plan) handlePurchase(t.plan);
+                                else toast.error("Plan configuration not found on server");
                             }}
                             className={cn(
                                 "w-full py-4 rounded-lg font-black uppercase tracking-widest text-[10px] transition-all",
@@ -278,7 +266,7 @@ export default function PurchasePage() {
                                     : (t.buttonStyle || "bg-[var(--color-surface-2)] border border-[var(--color-border)] text-[var(--color-text-primary)] hover:bg-surface hover:text-black")
                             )}
                         >
-                            {purchasing && plans.find(p => p.name.toUpperCase() === t.name)?._id === purchasing ? (
+                            {purchasing && t.plan && ((t.plan as any).id || t.plan._id) === purchasing ? (
                                 <Loader2 className="h-4 w-4 animate-spin mx-auto" />
                             ) : (t.isCurrent ? "Current Plan" : t.buttonText)}
                         </button>

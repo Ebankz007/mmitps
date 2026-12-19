@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Mail, MessageSquare, Globe, ArrowLeft, Send, Phone, MapPin } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
+import { supportService } from "@/lib/api/support";
 
 export default function ContactPage() {
     const [formData, setFormData] = useState({
@@ -16,12 +17,25 @@ export default function ContactPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        // Support tickets require an authenticated account (backend FK).
+        const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("jwt") : null;
+        if (!token) {
+            setStatus("error");
+            return;
+        }
         setStatus("loading");
-        // Simulate API call
-        setTimeout(() => {
+        try {
+            await supportService.createTicket({
+                subject: formData.subject || "Website contact message",
+                description: `${formData.message}\n\nFrom: ${formData.name} <${formData.email}>`,
+                category: "general",
+                priority: "normal",
+            });
             setStatus("success");
             setFormData({ name: "", email: "", subject: "", message: "" });
-        }, 1500);
+        } catch {
+            setStatus("error");
+        }
     };
 
     return (
@@ -164,6 +178,12 @@ export default function ContactPage() {
                                 {status === "success" && (
                                     <p className="text-center text-brand-500 font-bold text-xs animate-pulse">
                                         Your institutional inquiry has been successfully transmitted to our team.
+                                    </p>
+                                )}
+                                {status === "error" && (
+                                    <p className="text-center text-red-400 font-bold text-xs">
+                                        Please sign in before sending a message so our team can reply to your account.{" "}
+                                        <Link href="/login" className="underline underline-offset-4">Sign in</Link>
                                     </p>
                                 )}
                             </form>

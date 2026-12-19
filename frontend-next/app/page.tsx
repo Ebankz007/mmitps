@@ -1553,13 +1553,7 @@ export default function LandingPage() {
                                         {link.platform === "Discord" && <Github size={18} />}
                                     </Link>
                                 ))}
-                                {!(footerSection?.socialLinks?.length) && (
-                                    <>
-                                        <Link href="#" className="w-10 h-10 rounded-lg bg-[var(--color-surface-2)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-brand-500 transition-all"><Twitter size={18} /></Link>
-                                        <Link href="#" className="w-10 h-10 rounded-lg bg-[var(--color-surface-2)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-brand-500 transition-all"><LinkedIn size={18} /></Link>
-                                        <Link href="#" className="w-10 h-10 rounded-lg bg-[var(--color-surface-2)] flex items-center justify-center text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-brand-500 transition-all"><Github size={18} /></Link>
-                                    </>
-                                )}
+                                {/* No configured social links: render nothing instead of dead "#" links. */}
                             </div>
                         </div>
 

@@ -124,12 +124,39 @@ function AIPairAnalysis({ pairs, focusPair }: { pairs: string[]; focusPair?: str
         if (!selectedPair) return;
         setLoading(true); setError(""); setAnalysis(null);
         try {
-            // Try backend, fall back to client-side mock if not configured
-            const res = await api.get(`/api/v1/analysis/${selectedPair}?agent=${selectedAgent.id}`);
-            setAnalysis(res.data?.data || res.data);
+            const res = await api.get(`/api/v1/analysis/pair/${selectedPair}`);
+            const payload = res.data?.data;
+            const first = Array.isArray(payload) ? payload[0] : payload;
+            if (!first) {
+                setAnalysis(null);
+                setError(`No analysis records exist for ${selectedPair} yet.`);
+            } else {
+                const rec: any = first;
+                setAnalysis({
+                    symbol: rec.symbol || selectedPair,
+                    agentId: selectedAgent.id,
+                    agentName: selectedAgent.name,
+                    bias: rec.bias || "Neutral",
+                    confidence: Number(rec.confidence) || 0,
+                    summary: rec.summary || rec.analysis || "",
+                    keyLevels: {
+                        support: Array.isArray(rec.keyLevels?.support) ? rec.keyLevels.support : [],
+                        resistance: Array.isArray(rec.keyLevels?.resistance) ? rec.keyLevels.resistance : [],
+                    },
+                    tradeSetup: {
+                        entry: Number(rec.tradeSetup?.entry) || 0,
+                        stopLoss: Number(rec.tradeSetup?.stopLoss) || 0,
+                        takeProfit: Number(rec.tradeSetup?.takeProfit) || 0,
+                        riskReward: Number(rec.tradeSetup?.riskReward) || 0,
+                        timeframe: rec.tradeSetup?.timeframe || "",
+                        pattern: rec.tradeSetup?.pattern || "",
+                    },
+                    signals: Array.isArray(rec.signals) ? rec.signals : [],
+                });
+            }
         } catch {
-            // Client-side mock so it always works even without backend
-            setAnalysis(buildMockAnalysis(selectedPair, selectedAgent.id));
+            setAnalysis(null);
+            setError("Live analysis is unavailable right now. Please try again later.");
         } finally {
             setLoading(false);
         }
@@ -338,47 +365,23 @@ function AIPairAnalysis({ pairs, focusPair }: { pairs: string[]; focusPair?: str
                             <BrainCircuit className="w-7 h-7 text-brand-400/50" />
                         </div>
                         <div>
-                            <p className="text-[10px] font-black text-[var(--color-text-muted)] uppercase tracking-widest">Select a pair & agent above</p>
-                            <p className="text-[9px] text-white/10 mt-1 uppercase tracking-widest">Then press Run Analysis to generate institutional-grade TA</p>
+                            {error ? (
+                                <>
+                                    <p className="text-[10px] font-black text-red-400 uppercase tracking-widest">{error}</p>
+                                    <p className="text-[9px] text-white/30 mt-1 uppercase tracking-widest">No fabricated analysis is shown when live data is unavailable</p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="text-[10px] font-black text-[var(--color-text-muted)] uppercase tracking-widest">Select a pair & agent above</p>
+                                    <p className="text-[9px] text-white/10 mt-1 uppercase tracking-widest">Then press Run Analysis to generate institutional-grade TA</p>
+                                </>
+                            )}
                         </div>
                     </div>
                 )}
             </div>
         </div>
     );
-}
-
-// Client-side mock (fallback when backend endpoint not configured)
-function buildMockAnalysis(symbol: string, agentId: string): AIAnalysis {
-    function seed(s: string) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0; return Math.abs(h); }
-    const r0 = (seed(symbol) % 100) / 100;
-    const r1 = (seed(symbol + '1') % 100) / 100;
-    const r2 = (seed(symbol + '2') % 100) / 100;
-    const r3 = (seed(symbol + '3') % 100) / 100;
-    const bias = r1 > 0.55 ? 'Bullish' : r1 < 0.3 ? 'Bearish' : 'Neutral';
-    const confidence = Math.round(65 + r0 * 30);
-    const base = 1.05 + r2 * 0.30;
-    const sp = 0.005 + r3 * 0.02;
-    const agent = AI_AGENTS.find(a => a.id === agentId) || AI_AGENTS[0];
-    const summaries: Record<string, string> = {
-        'macro-ai': `${symbol} supported by monetary policy divergence. Base currency trajectory remains ${bias === 'Bullish' ? 'hawkish relative to peers' : 'increasingly dovish'}.`,
-        'technical-ai': `${symbol} is forming a ${['Bull Flag', 'Ascending Triangle', 'Fib 61.8%', 'Liquidity Sweep'][Math.floor(r0 * 4)]} pattern. Trend strength: ${['Moderate', 'Strong', 'Very Strong'][Math.floor(r2 * 3)]}.`,
-        'sentiment-ai': `Retail positioning shows ${r3 > 0.5 ? 'heavy long exposure' : 'dominant short crowding'} on ${symbol}. Social index: ${Math.round(35 + r0 * 55)}/100.`,
-        'multi-agent': `Composite consensus for ${symbol} shows ${confidence}% confidence. All intelligence layers agree on ${bias} directional bias.`,
-    };
-    return {
-        symbol, agentId, agentName: agent.name, bias, confidence,
-        summary: summaries[agentId] || summaries['technical-ai'],
-        keyLevels: { support: [+(base - sp * 1.2).toFixed(4), +(base - sp * 2.4).toFixed(4)], resistance: [+(base + sp * 1.1).toFixed(4), +(base + sp * 2.2).toFixed(4)] },
-        tradeSetup: { entry: +(base - sp * 0.5).toFixed(4), stopLoss: +(base - sp * 2.9).toFixed(4), takeProfit: +(base + sp * 2.5).toFixed(4), riskReward: +(2.5 + r0 * 1.5).toFixed(1), timeframe: ['H1·H4', 'H4·D1', 'D1·W1'][Math.floor(r1 * 3)], pattern: ['Bull Flag', 'Inverse H&S', 'Double Bottom'][Math.floor(r0 * 3)] },
-        signals: [
-            { name: 'Trend Direction', value: bias, status: bias === 'Bullish' ? 'positive' : bias === 'Bearish' ? 'negative' : 'neutral' },
-            { name: 'Momentum RSI', value: String(Math.round(40 + r0 * 40)), status: r0 > 0.6 ? 'positive' : r0 < 0.3 ? 'negative' : 'neutral' },
-            { name: 'MACD Cross', value: bias === 'Bullish' ? 'Bullish Cross' : 'Bearish Cross', status: bias === 'Bullish' ? 'positive' : 'negative' },
-            { name: 'Volume Profile', value: r2 > 0.5 ? 'Above Avg' : 'Below Avg', status: r2 > 0.5 ? 'positive' : 'neutral' },
-            { name: 'News Sentiment', value: r3 > 0.5 ? 'Positive' : 'Mixed', status: r3 > 0.5 ? 'positive' : 'neutral' },
-        ],
-    };
 }
 
 // ─── Instrument Combobox ──────────────────────────────────────────────────────

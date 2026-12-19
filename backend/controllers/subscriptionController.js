@@ -27,20 +27,22 @@ exports.subscribe = catchAsync(async (req, res) => {
 
 /** Start a paid subscription: creates a pending payment, never activates. */
 exports.checkout = catchAsync(async (req, res) => {
-    const { planCode, provider } = req.body;
+    const { planCode, provider, method } = req.body;
     if (!planCode) throw ApiError.badRequest('Plan code is required');
     const plan = await PlanRepository.findByCode(planCode);
     if (!plan) throw ApiError.notFound('Plan not found');
     const amount = Number(plan.price) || 0;
     if (amount <= 0) throw ApiError.badRequest('Plan is free — subscribe directly');
 
+    const { serviceKey } = req.body;
     const checkout = await PaymentService.createCheckout({
         userId: req.user.id,
         amount,
         currency: plan.currency || 'USD',
         kind: 'subscription',
-        provider,
-        metadata: { planCode },
+        provider: provider || method,
+        metadata: { planCode, ...(serviceKey ? { serviceKey } : {}) },
+        returnPath: '/dashboard/financial/purchase',
     });
     res.status(200).json(new ApiResponse(true, checkout, 'Subscription checkout created'));
 });

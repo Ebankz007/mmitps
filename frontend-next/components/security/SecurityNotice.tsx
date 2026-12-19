@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/auth-context";
 
 export function SecurityNotice() {
     const { user } = useAuth();
-    const nodeId = user?._id || "SECURE-NODE-ID";
+    const nodeId = user?.id || user?._id || "SECURE-NODE-ID";
 
     return (
         <div className="p-8 bg-brand-500/5 border border-brand-500/10 rounded-lg flex gap-6 animate-in fade-in slide-in-from-bottom-2 duration-700">

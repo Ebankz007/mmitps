@@ -53,8 +53,8 @@ export default function BlogsPage() {
     }, [selectedCategory]);
 
     const filteredArticles = articles.filter(article => {
-        const matchesSearch = article.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            article.summary.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch = (article.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (article.summary || "").toLowerCase().includes(searchTerm.toLowerCase());
         const matchesProduct = selectedProduct === "all" || article.tags?.includes(selectedProduct);
         return matchesSearch && matchesProduct;
     });
@@ -148,8 +148,8 @@ export default function BlogsPage() {
                         const { icon: CategoryIcon, color: catColor, bg: catBg } = getIconForCategory(article.category);
                         return (
                             <Link
-                                href={`/dashboard/support/blogs/${article.slug}`}
-                                key={article._id}
+                                href={`/dashboard/support/blogs/${article.slug || (article as any).id || article._id}`}
+                                key={article._id || (article as any).id || article.slug}
                                 className="group bg-[#080E1A] border border-[var(--color-border)] rounded-lg overflow-hidden flex flex-col hover:border-amber-500/30 transition-all shadow-xl"
                             >
                                 {/* Thumbnail / Icon Area */}

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "@/lib/api";
 import { financialService } from "@/lib/api/financial";
 import { PAYMENT_METHODS } from "@/lib/constants/payment-methods";
@@ -36,6 +36,20 @@ export default function DepositPage() {
 
     const [activeMethods, setActiveMethods] = useState<any[]>([]);
     const [fetchingMethods, setFetchingMethods] = useState(true);
+    const returnHandled = useRef(false);
+
+    useEffect(() => {
+        if (returnHandled.current) return;
+        returnHandled.current = true;
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("payment_status") === "success") {
+            toast.success("Payment received — your wallet will update once the gateway webhook confirms.");
+            window.history.replaceState({}, "", window.location.pathname);
+        } else if (params.get("payment_status") === "cancelled") {
+            toast.error("Deposit cancelled before payment completed.");
+            window.history.replaceState({}, "", window.location.pathname);
+        }
+    }, []);
 
     useEffect(() => {
         const fetchMethods = async () => {
@@ -63,8 +77,8 @@ export default function DepositPage() {
                 }
             } catch (err) {
                 console.error("Failed to fetch payment methods", err);
-                // Fallback to static if backend fails
-                setActiveMethods(PAYMENT_METHODS);
+                // Do not offer unconfigured gateways as if they were available.
+                setActiveMethods([]);
             } finally {
                 setFetchingMethods(false);
             }
@@ -156,20 +170,26 @@ export default function DepositPage() {
                 }
             }
 
-            // In a real app this would router.push(`/dashboard/financial/deposit/${methodId}?amount=${amount}&currency=${currency}`)
-            // For now we use the existing financialService to trigger the deposit intent, then show success state
-            await financialService.deposit({
+            const res = await financialService.deposit({
                 amount: parseFloat(amount),
-                method: methodId,
+                provider: methodId,
                 currency
             });
-            setTimeout(() => {
-                setSuccess(true);
+            const checkout = res?.data;
+            if (checkout?.checkoutUrl) {
+                window.location.href = checkout.checkoutUrl;
+                return;
+            }
+            if (checkout?.reference) {
+                toast.info(`Deposit checkout created (${checkout.reference}). Complete payment with the provider to credit your wallet.`);
                 setLoading(false);
-            }, 1500); // simulate connection delay to "various pages"
-        } catch (error) {
+                setMethod(null);
+                return;
+            }
+            throw new Error("Payment provider did not return a checkout session.");
+        } catch (error: any) {
             console.error("Deposit failed:", error);
-            toast.error("Failed to initiate deposit");
+            toast.error(error?.response?.data?.message || error?.message || "Failed to initiate deposit");
             setLoading(false);
             setMethod(null);
         }

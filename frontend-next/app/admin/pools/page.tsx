@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 interface TokenPool {
     _id: string;
+    id?: string;
     name: string;
     assetType: 'real_estate' | 'commodity' | 'startup' | 'art' | 'other';
     totalTokenSupply: number;
@@ -34,16 +35,29 @@ interface TokenPool {
     endDate: string;
 }
 
+const poolId = (p: TokenPool) => p._id || p.id;
+
 export default function TokenPoolManagementPage() {
     const [pools, setPools] = useState<TokenPool[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
+    const [showCreate, setShowCreate] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [form, setForm] = useState({
+        name: "",
+        assetType: "real_estate",
+        tokenPrice: "",
+        totalTokenSupply: "",
+        expectedReturn: "",
+        duration: "",
+        status: "upcoming",
+    });
 
     const fetchPools = useCallback(async () => {
         try {
             setLoading(true);
             const res = await api.get("/api/v1/tokenization/pools");
-            setPools(res.data.data || []);
+            setPools((res.data.data || []).map((p: any) => ({ ...p, _id: p._id || p.id })));
         } catch (error) {
             console.error("Failed to fetch pools:", error);
             // toast.error("Failed to sync pools from the ledger.");
@@ -58,14 +72,66 @@ export default function TokenPoolManagementPage() {
         fetchPools();
     }, [fetchPools]);
 
-    const handleDelete = async (id: string) => {
+    const handleDelete = async (pool: TokenPool) => {
+        const id = poolId(pool);
         if (!confirm("Are you sure you want to decommission this token pool? This action is recorded in the permanent ledger.")) return;
         try {
             await api.delete(`/api/v1/admin/pools/${id}`);
-            setPools(prev => prev.filter(p => p._id !== id));
+            setPools(prev => prev.filter(p => poolId(p) !== id));
             toast.success("Pool decommissioned successfully.");
         } catch (error) {
             toast.error("Failed to decommission pool.");
+        }
+    };
+
+    const handleCreate = async () => {
+        if (!form.name.trim() || !form.tokenPrice || !form.totalTokenSupply) {
+            toast.error("Name, token price, and total supply are required.");
+            return;
+        }
+        setCreating(true);
+        try {
+            const res = await api.post("/api/v1/tokenization/pools", {
+                ...form,
+                tokenPrice: parseFloat(form.tokenPrice),
+                totalTokenSupply: parseFloat(form.totalTokenSupply),
+                tokensSold: 0,
+            });
+            const created = res.data?.data;
+            if (created) setPools(prev => [{ ...created, _id: created._id || created.id }, ...prev]);
+            setForm({ name: "", assetType: "real_estate", tokenPrice: "", totalTokenSupply: "", expectedReturn: "", duration: "", status: "upcoming" });
+            setShowCreate(false);
+            toast.success("Pool initialized successfully.");
+        } catch (error) {
+            toast.error("Failed to initialize pool.");
+        } finally {
+            setCreating(false);
+        }
+    };
+
+    const handleEdit = async (pool: TokenPool) => {
+        const name = window.prompt("Pool name", pool.name);
+        if (name === null) return;
+        const tokenPriceRaw = window.prompt("Token price (USD)", String(pool.tokenPrice ?? ""));
+        if (tokenPriceRaw === null) return;
+        const status = window.prompt("Status (upcoming, open, closed, completed, cancelled)", pool.status);
+        if (status === null) return;
+        const allowed = ["upcoming", "open", "closed", "completed", "cancelled"];
+        if (!allowed.includes(status)) {
+            toast.error("Invalid status.");
+            return;
+        }
+        try {
+            const res = await api.put(`/api/v1/admin/pools/${poolId(pool)}`, {
+                name,
+                tokenPrice: parseFloat(tokenPriceRaw),
+                status,
+            });
+            const updated = res.data?.data || {};
+            setPools(prev => prev.map(p => poolId(p) === poolId(pool) ? { ...p, ...updated, _id: poolId(p) } : p));
+            toast.success("Pool updated successfully.");
+        } catch (error) {
+            toast.error("Failed to update pool.");
         }
     };
 
@@ -80,9 +146,9 @@ export default function TokenPoolManagementPage() {
         }
     };
 
-    const filteredPools = pools.filter(p => 
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.assetType.toLowerCase().includes(searchQuery.toLowerCase())
+    const filteredPools = pools.filter(p =>
+        (p.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (p.assetType || "").toLowerCase().includes(searchQuery.toLowerCase())
     );
 
     return (
@@ -103,14 +169,41 @@ export default function TokenPoolManagementPage() {
 
                 <div className="flex items-center gap-3">
                     <button
-                        onClick={() => toast.info("Pool architect module launching soon...")}
+                        onClick={() => setShowCreate((v) => !v)}
                         className="flex items-center gap-2 px-6 py-3 rounded-lg bg-pink-500 text-black font-black uppercase tracking-widest text-xs shadow-lg shadow-pink-500/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
                     >
                         <Plus className="w-4 h-4" />
-                        Initialize New Pool
+                        {showCreate ? "Cancel" : "Initialize New Pool"}
                     </button>
                 </div>
             </div>
+
+            {showCreate && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-6 rounded-lg bg-surface border border-[var(--color-border)]">
+                    <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Pool name *" className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50" />
+                    <select value={form.assetType} onChange={(e) => setForm({ ...form, assetType: e.target.value })} className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50">
+                        <option value="real_estate">Real Estate</option>
+                        <option value="commodity">Commodity</option>
+                        <option value="startup">Startup</option>
+                        <option value="art">Art</option>
+                        <option value="other">Other</option>
+                    </select>
+                    <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50">
+                        <option value="upcoming">Upcoming</option>
+                        <option value="open">Open</option>
+                        <option value="closed">Closed</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <input type="number" min="0" step="any" value={form.tokenPrice} onChange={(e) => setForm({ ...form, tokenPrice: e.target.value })} placeholder="Token price (USD) *" className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50" />
+                    <input type="number" min="0" step="any" value={form.totalTokenSupply} onChange={(e) => setForm({ ...form, totalTokenSupply: e.target.value })} placeholder="Total token supply *" className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50" />
+                    <input value={form.expectedReturn} onChange={(e) => setForm({ ...form, expectedReturn: e.target.value })} placeholder="Expected return (e.g. 12% APY)" className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50" />
+                    <input value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} placeholder="Duration (e.g. 24 months)" className="px-4 py-3 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-sm text-[var(--color-text-primary)] focus:outline-none focus:border-pink-500/50" />
+                    <button onClick={handleCreate} disabled={creating} className="px-6 py-3 rounded-lg bg-pink-500 text-black font-black uppercase tracking-widest text-xs disabled:opacity-50">
+                        {creating ? "Creating..." : "Create Pool"}
+                    </button>
+                </div>
+            )}
 
             {/* Controls */}
             <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
@@ -154,17 +247,17 @@ export default function TokenPoolManagementPage() {
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {filteredPools.map((pool) => (
-                        <div key={pool._id} className="group relative bg-surface border border-[var(--color-border)] rounded-lg p-6 transition-all hover:border-pink-500/30 hover:shadow-2xl hover:shadow-pink-500/5">
+                        <div key={poolId(pool)} className="group relative bg-surface border border-[var(--color-border)] rounded-lg p-6 transition-all hover:border-pink-500/30 hover:shadow-2xl hover:shadow-pink-500/5">
                             <div className="flex justify-between items-start mb-6">
                                 <div className={cn("px-3 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest border", getStatusColor(pool.status))}>
                                     {pool.status}
                                 </div>
                                 <div className="flex gap-2">
-                                    <button className="p-2 rounded-lg bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-all">
+                                    <button onClick={() => handleEdit(pool)} title="Edit pool" className="p-2 rounded-lg bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] transition-all">
                                         <Edit2 className="w-4 h-4" />
                                     </button>
-                                    <button 
-                                        onClick={() => handleDelete(pool._id)}
+                                    <button
+                                        onClick={() => handleDelete(pool)}
                                         className="p-2 rounded-lg bg-[var(--color-surface-2)] text-[var(--color-text-muted)] hover:text-red-500 hover:bg-red-500/10 transition-all"
                                     >
                                         <Trash2 className="w-4 h-4" />
@@ -193,12 +286,12 @@ export default function TokenPoolManagementPage() {
                                 <div className="space-y-2">
                                     <div className="flex justify-between text-[10px] font-bold uppercase tracking-widest">
                                         <span className="text-[var(--color-text-secondary)]">Funding Progress</span>
-                                        <span className="text-pink-500">{((pool.tokensSold / pool.totalTokenSupply) * 100).toFixed(1)}%</span>
+                                        <span className="text-pink-500">{pool.totalTokenSupply ? (((Number(pool.tokensSold) || 0) / Number(pool.totalTokenSupply)) * 100).toFixed(1) : "0.0"}%</span>
                                     </div>
                                     <div className="h-1.5 w-full bg-[var(--color-surface-2)] rounded-full overflow-hidden">
-                                        <div 
+                                        <div
                                             className="h-full bg-pink-500 rounded-full transition-all duration-1000"
-                                            style={{ width: `${(pool.tokensSold / pool.totalTokenSupply) * 100}%` }}
+                                            style={{ width: `${pool.totalTokenSupply ? Math.min(100, ((Number(pool.tokensSold) || 0) / Number(pool.totalTokenSupply)) * 100) : 0}%` }}
                                         />
                                     </div>
                                 </div>
@@ -208,7 +301,7 @@ export default function TokenPoolManagementPage() {
                                         <Clock className="w-3 h-3 text-[var(--color-text-muted)]" />
                                         <span className="text-[9px] text-[var(--color-text-muted)] font-bold uppercase tracking-widest">{pool.duration}</span>
                                     </div>
-                                    <button className="text-[9px] font-black uppercase tracking-widest text-[var(--color-text-secondary)] hover:text-pink-500 transition-colors flex items-center gap-1">
+                                    <button onClick={() => { window.location.href = "/dashboard/resources/token-pool/analytics"; }} className="text-[9px] font-black uppercase tracking-widest text-[var(--color-text-secondary)] hover:text-pink-500 transition-colors flex items-center gap-1">
                                         View Analytics <ExternalLink className="w-2.5 h-2.5" />
                                     </button>
                                 </div>

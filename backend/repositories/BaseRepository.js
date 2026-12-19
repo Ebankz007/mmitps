@@ -44,6 +44,12 @@ function toCamelRow(row, jsonbCols) {
       out[camel] = v;
     }
   }
+  // Compatibility alias: much of the frontend was built against the Mongo-era
+  // `_id` identifier, while PostgreSQL rows expose `id`. Exposing both keeps
+  // admin/user clients working without rewriting every screen.
+  if (out.id !== undefined && out._id === undefined) {
+    out._id = out.id;
+  }
   return out;
 }
 

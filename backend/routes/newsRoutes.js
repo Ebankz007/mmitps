@@ -10,6 +10,7 @@ router.get('/:slug', newsController.getArticle);
 // Protected routes
 router.use(protect);
 router.post('/', authorize('admin', 'instructor'), newsController.createArticle);
+router.put('/:id', authorize('admin', 'instructor'), newsController.updateArticle);
 router.patch('/:id/publish', authorize('admin', 'instructor'), newsController.publishArticle);
 
 module.exports = router;

@@ -13,8 +13,11 @@
  */
 const ApiServiceManager = require('./ApiServiceManager');
 const TransactionRepository = require('../repositories/TransactionRepository');
+const PaymentGatewayRepository = require('../repositories/PaymentGatewayRepository');
 const ApiError = require('../utils/ApiError');
 const logger = require('../utils/logger');
+
+const FRONTEND_BASE = (process.env.FRONTEND_URL || 'https://mmitps.com').replace(/\/$/, '');
 
 const REQUIRED_KEYS = {
   stripe: ['secretKey', 'webhookSecret'],
@@ -44,10 +47,42 @@ class PaymentService {
     });
   }
 
-  /** List gateways that are both enabled and fully keyed. */
+  /**
+   * List gateways that are both enabled and fully keyed.
+   * Merges the two admin config stores that exist in production:
+   *  - system_configs.api_service_manager.payments (API Manager page)
+   *  - payment_gateways table (Payments admin page)
+   * Non-empty values from payment_gateways win on conflict.
+   */
   async configuredGateways() {
     const config = await ApiServiceManager.getConfig();
     const gateways = normalizeGateways(config.payments || {});
+
+    try {
+      const providers = await PaymentGatewayRepository.findAll({});
+      for (const p of providers || []) {
+        const name = String(p.name || '').toLowerCase();
+        if (!name || !REQUIRED_KEYS[name]) continue;
+        const repoCfg = (p.config && typeof p.config === 'object') ? p.config : {};
+        const cleanRepoCfg = {};
+        for (const [k, v] of Object.entries(repoCfg)) {
+          if (typeof v === 'string' && (v.trim() === '' || /^\*{3}/.test(v) || /^x{2,}/i.test(v))) continue;
+          cleanRepoCfg[k] = v;
+        }
+        const existing = gateways[name] || { name, config: {} };
+        gateways[name] = {
+          name,
+          config: {
+            ...existing.config,
+            ...cleanRepoCfg,
+            status: p.isActive === false ? 'inactive' : 'active',
+          },
+        };
+      }
+    } catch (e) {
+      logger.warn(`[Payment] payment_gateways merge skipped: ${e.message}`);
+    }
+
     return Object.values(gateways).filter(
       (g) => g.config.status !== 'inactive' && this._hasKeys(g.name, g.config)
     );
@@ -73,7 +108,7 @@ class PaymentService {
    * Create a pending payment + provider checkout session.
    * @returns {{provider, reference, amount, currency, clientSecret?, checkoutUrl?}}
    */
-  async createCheckout({ userId, amount, currency, kind, provider, metadata = {} }) {
+  async createCheckout({ userId, amount, currency, kind, provider, metadata = {}, returnPath = null }) {
     const amountNum = Number(amount);
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       throw new ApiError(400, 'A positive amount is required');
@@ -101,6 +136,8 @@ class PaymentService {
         reference,
         userId,
         metadata,
+        returnPath,
+        kind,
       });
       return { provider: gateway.name, reference, transaction, ...session };
     } catch (err) {
@@ -111,19 +148,43 @@ class PaymentService {
     }
   }
 
-  async _providerCheckout(gateway, { amount, currency, reference, userId, metadata }) {
+  _returnUrls(reference, metadata = {}, returnPath = null) {
+    const safePath = returnPath && String(returnPath).startsWith('/') ? String(returnPath) : '/dashboard/financial/deposit';
+    const extra = {};
+    for (const key of ['targetTierId', 'planCode', 'serviceKey']) {
+      if (metadata && metadata[key] !== undefined && metadata[key] !== null && metadata[key] !== '') {
+        extra[key] = String(metadata[key]);
+      }
+    }
+    const success = new URL(safePath, FRONTEND_BASE);
+    success.searchParams.set('payment_reference', reference);
+    success.searchParams.set('payment_status', 'success');
+    for (const [k, v] of Object.entries(extra)) success.searchParams.set(k, v);
+    const cancel = new URL(safePath, FRONTEND_BASE);
+    cancel.searchParams.set('payment_reference', reference);
+    cancel.searchParams.set('payment_status', 'cancelled');
+    for (const [k, v] of Object.entries(extra)) cancel.searchParams.set(k, v);
+    return { successUrl: success.toString(), cancelUrl: cancel.toString() };
+  }
+
+  async _providerCheckout(gateway, { amount, currency, reference, userId, metadata, returnPath, kind }) {
     if (gateway.name === 'stripe') {
+      const { successUrl, cancelUrl } = this._returnUrls(reference, metadata, returnPath);
       const body = new URLSearchParams({
-        amount: String(Math.round(amount * 100)),
-        currency: currency.toLowerCase(),
+        mode: 'payment',
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        'line_items[0][quantity]': '1',
+        'line_items[0][price_data][currency]': currency.toLowerCase(),
+        'line_items[0][price_data][unit_amount]': String(Math.round(amount * 100)),
+        'line_items[0][price_data][product_data][name]': `${String(kind || 'payment').replace(/_/g, ' ')} payment`,
         'metadata[reference]': reference,
         'metadata[userId]': String(userId),
         ...Object.fromEntries(
           Object.entries(metadata || {}).map(([k, v]) => [`metadata[${k}]`, String(v)])
         ),
-        'automatic_payment_methods[enabled]': 'true',
       });
-      const res = await fetch('https://api.stripe.com/v1/payment_intents', {
+      const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${gateway.config.secretKey}`,
@@ -134,7 +195,7 @@ class PaymentService {
       });
       if (!res.ok) throw new ApiError(502, 'Payment provider rejected the checkout request');
       const json = await res.json();
-      return { providerReference: json.id, clientSecret: json.client_secret, status: json.status };
+      return { providerReference: json.id, checkoutUrl: json.url, status: json.payment_status || 'pending' };
     }
 
     // Other providers need their SDK/IPN integration. Fail closed and loud

@@ -11,16 +11,47 @@ const bcrypt = require('bcryptjs');
 
 /** GET /admin/users */
 exports.getUsers = catchAsync(async (req, res) => {
-  const users = await UserRepository.findAll(req.query, {
-    page: req.query.page,
-    limit: req.query.limit,
-  });
-  res.status(200).json(new ApiResponse(true, users, 'Users retrieved'));
+  const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const filters = {};
+  if (req.query.role) filters.role = req.query.role;
+
+  let users = await UserRepository.findAll(filters);
+  if (req.query.search) {
+    const needle = String(req.query.search).toLowerCase();
+    users = users.filter((u) =>
+      String(u.email || '').toLowerCase().includes(needle) ||
+      String(u.username || '').toLowerCase().includes(needle)
+    );
+  }
+
+  const total = users.length;
+  const paged = users.slice((page - 1) * limit, page * limit);
+  const response = new ApiResponse(true, paged, 'Users retrieved');
+  response.pagination = {
+    page,
+    limit,
+    total,
+    pages: Math.ceil(total / limit),
+    hasNext: page < Math.ceil(total / limit),
+    hasPrev: page > 1,
+  };
+  res.status(200).json(response);
+});
+
+/** GET /admin/users/:id */
+exports.getUserById = catchAsync(async (req, res) => {
+  const user = await UserRepository.findById(req.params.id);
+  if (!user) throw ApiError.notFound('User not found');
+  res.status(200).json(new ApiResponse(true, user, 'User retrieved'));
 });
 
 /** PATCH /admin/users/:id/status */
 exports.updateUserStatus = catchAsync(async (req, res) => {
-  const user = await UserRepository.update(req.params.id, { isActive: req.body.status === 'active' });
+  const isActive = req.body.isActive !== undefined
+    ? Boolean(req.body.isActive)
+    : req.body.status === 'active';
+  const user = await UserRepository.update(req.params.id, { isActive });
 
   await ActivityLogRepository.create({
     userId: req.user.id,

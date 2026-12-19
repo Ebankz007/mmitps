@@ -24,7 +24,14 @@ class TokenPoolService {
   }
 
   async updatePool(id, data) {
+    await this.getPool(id);
     return TokenPoolRepository.update(id, data);
+  }
+
+  async deletePool(id) {
+    const existing = await this.getPool(id);
+    await TokenPoolRepository.delete(id);
+    return existing;
   }
 }
 

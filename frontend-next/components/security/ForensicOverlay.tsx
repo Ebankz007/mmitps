@@ -8,7 +8,7 @@ export function ForensicOverlay() {
 
     if (!user) return null;
 
-    const watermarkText = `${user.username || "SECURE-NODE"} • ${user._id}`;
+    const watermarkText = `${user.username || "SECURE-NODE"} • ${user.id || user._id || "MMITPS"}`;
     
     // Create an array of repeating text for the overlay
     const rows = Array.from({ length: 20 });

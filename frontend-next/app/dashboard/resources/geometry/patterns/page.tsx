@@ -78,18 +78,12 @@ const PATTERN_DETAILS: Record<string, { type: string; psychology: string; accura
     }
 };
 
-// Temporary Mock Hook for Pattern Feed
+// Live geometry scanning depends on the Python analytics service, which is
+// not currently reachable. Return an honest empty feed instead of inventing
+// detected patterns.
 function usePatternScan(market: string, timeframe: string) {
-    const mockPatterns = [
-        { name: "Bullish Engulfing", type: "Candlestick", bias: "Bullish", conf: 92, status: "Active" },
-        { name: "Falling Wedge", type: "Wedge", bias: "Bullish", conf: 82, status: "Active" },
-        { name: "Head & Shoulders", type: "Reversal", bias: "Bearish", conf: 88, status: "Pending" },
-        { name: "Inverted Flag", type: "Continuation", bias: "Bearish", conf: 76, status: "Active" },
-        { name: "Morning Star", type: "Candlestick", bias: "Bullish", conf: 81, status: "Pending" },
-        { name: "Ascending Triangle", type: "Triangle", bias: "Bullish", conf: 84, status: "Active" },
-        { name: "Shooting Star", type: "Candlestick", bias: "Bearish", conf: 89, status: "Active" },
-    ];
-    return { data: mockPatterns, isLoading: false };
+    void market; void timeframe;
+    return { data: [] as any[], isLoading: false };
 }
 
 export default function ChartPatternsPage() {
@@ -168,6 +162,9 @@ export default function ChartPatternsPage() {
                     <div className="bg-surface border border-[var(--color-border)] rounded-lg p-8 space-y-6">
                         <h3 className="text-sm font-black uppercase tracking-[0.2rem] text-gray-500">Live Detection Feed</h3>
                         <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-white/10 scrollbar-track-transparent">
+                            {patterns?.length === 0 && (
+                                <div className="p-5 text-sm text-gray-400 border border-dashed border-white/10 rounded-lg">No live pattern detections right now. The geometry scanning service is unavailable.</div>
+                            )}
                             {patterns?.map((pattern, i) => (
                                 <div 
                                     key={i} 

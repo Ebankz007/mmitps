@@ -21,6 +21,20 @@ class NewsService {
     });
   }
 
+  async updateArticle(id, data) {
+    const existing = await NewsRepository.findById(id);
+    if (!existing) throw new ApiError(404, 'Article not found');
+    const allowed = {};
+    for (const key of ['title', 'content', 'summary', 'thumbnail', 'category', 'tags', 'isPublished']) {
+      if (data[key] !== undefined) allowed[key] = data[key];
+    }
+    if (allowed.content) allowed.content = sanitizeHtmlContent(allowed.content);
+    if (allowed.isPublished && !existing.publishedAt) allowed.publishedAt = new Date();
+    const updated = await NewsRepository.update(id, allowed);
+    if (!updated) throw new ApiError(404, 'Article not found');
+    return updated;
+  }
+
   async publishArticle(id) {
     const article = await NewsRepository.update(id, {
       isPublished: true,
@@ -35,7 +49,12 @@ class NewsService {
   }
 
   async getBySlug(slug) {
-    const article = await NewsRepository.findBySlug(slug);
+    let article = await NewsRepository.findBySlug(slug);
+    // Legacy/seeded articles may have a null slug; the frontend now links by
+    // id in that case, so resolve UUID-shaped params by primary key too.
+    if (!article && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(slug))) {
+      article = await NewsRepository.findById(slug, { populate: 'author' });
+    }
     if (!article || !article.isPublished) throw new ApiError(404, 'Article not found');
     return article;
   }

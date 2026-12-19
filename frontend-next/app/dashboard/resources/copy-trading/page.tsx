@@ -18,16 +18,11 @@ export default function CopyTradingDashboard() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedMaster, setSelectedMaster] = useState<any>(null);
     const [mastersList, setMastersList] = useState<any[]>([]);
+    const [searchTerm, setSearchTerm] = useState("");
+    const [sortBy, setSortBy] = useState("roi");
+    const [portfolioStats, setPortfolioStats] = useState({ totalAllocated: 0, unrealizedPnL: 0, activeCopied: 0 });
     const [isBrokerModalOpen, setIsBrokerModalOpen] = useState(false);
     const [isProviderModalOpen, setIsProviderModalOpen] = useState(false);
-
-    // Mock Data for UI building (will be replaced with API calls)
-    const MOCK_MASTERS = [
-        { id: '1', name: 'Alpha Sentinel', strategy: 'Forex Momentum', winRate: 78.5, aum: 1250000, riskScore: 4, roi: 12.4, followers: 842 },
-        { id: '2', name: 'Crypto Whale', strategy: 'BTC/ETH Scalping', winRate: 65.2, aum: 4500000, riskScore: 8, roi: 45.2, followers: 2310 },
-        { id: '3', name: 'Macro Theta', strategy: 'Indices Flow', winRate: 82.1, aum: 890000, riskScore: 3, roi: 8.9, followers: 415 },
-        { id: '4', name: 'Gold Standard', strategy: 'Precious Metals', winRate: 71.4, aum: 2100000, riskScore: 5, roi: 18.7, followers: 1102 },
-    ];
 
     useEffect(() => {
         if (activeTab === 'discover') {
@@ -42,21 +37,40 @@ export default function CopyTradingDashboard() {
             if (res.success && res.data && res.data.length > 0) {
                 setMastersList(res.data);
             } else {
-                setMastersList(MOCK_MASTERS); // Fallback for empty dev db
+                setMastersList([]);
             }
         } catch (error) {
             console.error('Failed to load leaderboard', error);
-            setMastersList(MOCK_MASTERS); // Fallback
+            setMastersList([]);
         } finally {
             setIsLoading(false);
         }
     };
 
-    const MOCK_PORTFOLIO = {
-        totalAllocated: 15400,
-        unrealizedPnL: 845.20,
-        activeCopied: 2,
-    };
+    useEffect(() => {
+        (async () => {
+            try {
+                const res = await CopyTradingAPI.getMySubscriptions();
+                const subs = Array.isArray(res?.data) ? res.data : [];
+                const active = subs.filter((s: any) => !s.status || s.status === 'active');
+                const allocated = active.reduce((sum: number, s: any) => sum + (Number(s.allocationAmount ?? s.amount ?? s.allocatedCapital ?? 0) || 0), 0);
+                const pnl = active.reduce((sum: number, s: any) => sum + (Number(s.unrealizedPnL ?? s.pnl ?? 0) || 0), 0);
+                setPortfolioStats({ totalAllocated: allocated, unrealizedPnL: pnl, activeCopied: active.length });
+            } catch {}
+        })();
+    }, []);
+
+    const filteredMasters = mastersList
+        .filter((m: any) => {
+            const needle = searchTerm.trim().toLowerCase();
+            return !needle || String(m.name || m.traderName || '').toLowerCase().includes(needle) || String(m.strategy || '').toLowerCase().includes(needle);
+        })
+        .sort((a: any, b: any) => {
+            if (sortBy === 'winRate') return (b.winRate || 0) - (a.winRate || 0);
+            if (sortBy === 'followers') return (b.followers || 0) - (a.followers || 0);
+            if (sortBy === 'risk') return (a.riskScore || 99) - (b.riskScore || 99);
+            return (b.roi || b.monthlyReturn || 0) - (a.roi || a.monthlyReturn || 0);
+        });
 
     return (
         <div className="flex flex-col h-screen bg-[#050506] overflow-y-auto">
@@ -102,7 +116,7 @@ export default function CopyTradingDashboard() {
                         </div>
                         <div className="flex flex-col gap-1 relative z-10">
                             <span className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-widest">Total Allocated</span>
-                            <div className="text-3xl font-black italic text-[var(--color-text-primary)] tracking-tighter">${MOCK_PORTFOLIO.totalAllocated.toLocaleString()}</div>
+                            <div className="text-3xl font-black italic text-[var(--color-text-primary)] tracking-tighter">${portfolioStats.totalAllocated.toLocaleString()}</div>
                         </div>
                     </div>
                     <div className="bg-brand-500/5 border border-brand-500/20 rounded-lg p-6 relative overflow-hidden group">
@@ -111,7 +125,7 @@ export default function CopyTradingDashboard() {
                         </div>
                         <div className="flex flex-col gap-1 relative z-10">
                             <span className="text-xs font-bold text-brand-500/60 uppercase tracking-widest">Unrealized PnL</span>
-                            <div className="text-3xl font-black italic text-brand-500 tracking-tighter">+${MOCK_PORTFOLIO.unrealizedPnL.toFixed(2)}</div>
+                            <div className="text-3xl font-black italic text-brand-500 tracking-tighter">+${portfolioStats.unrealizedPnL.toFixed(2)}</div>
                         </div>
                     </div>
                     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-lg p-6 relative overflow-hidden group">
@@ -120,7 +134,7 @@ export default function CopyTradingDashboard() {
                         </div>
                         <div className="flex flex-col gap-1 relative z-10">
                             <span className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-widest">Active Masters</span>
-                            <div className="text-3xl font-black italic text-[var(--color-text-primary)] tracking-tighter">{MOCK_PORTFOLIO.activeCopied}</div>
+                            <div className="text-3xl font-black italic text-[var(--color-text-primary)] tracking-tighter">{portfolioStats.activeCopied}</div>
                         </div>
                     </div>
                 </div>
@@ -157,11 +171,11 @@ export default function CopyTradingDashboard() {
                                     <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--color-text-secondary)] group-focus-within:text-brand-500 transition-colors" />
                                     <input
                                         type="text"
-                                        placeholder="SEARCH TRADERS..."
+                                        placeholder="SEARCH TRADERS..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
                                         className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-lg py-3 pl-12 pr-6 text-xs font-bold text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-brand-500/50 w-[300px] transition-all"
                                     />
                                 </div>
-                                <button className="flex items-center gap-2 bg-[var(--color-surface-2)] border border-[var(--color-border)] px-4 py-3 rounded-lg hover:bg-[var(--color-surface-3)] transition-colors">
+                                <button onClick={() => { setSearchTerm(""); setSortBy("roi"); }} title="Reset search and sorting" className="flex items-center gap-2 bg-[var(--color-surface-2)] border border-[var(--color-border)] px-4 py-3 rounded-lg hover:bg-[var(--color-surface-3)] transition-colors">
                                     <Filter className="w-4 h-4 text-[var(--color-text-secondary)]" />
                                     <span className="text-xs font-bold text-[var(--color-text-secondary)] uppercase">Filters</span>
                                 </button>
@@ -169,11 +183,11 @@ export default function CopyTradingDashboard() {
 
                             <div className="flex items-center gap-3">
                                 <span className="text-[10px] font-bold text-[var(--color-text-secondary)] uppercase">Sort by:</span>
-                                <select className="bg-transparent border-none text-brand-500 text-xs font-black uppercase tracking-widest focus:outline-none cursor-pointer">
-                                    <option>Highest ROI</option>
-                                    <option>Highest Win Rate</option>
-                                    <option>Most Followers</option>
-                                    <option>Lowest Risk</option>
+                                <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="bg-transparent border-none text-brand-500 text-xs font-black uppercase tracking-widest focus:outline-none cursor-pointer">
+                                    <option value="roi">Highest ROI</option>
+                                    <option value="winRate">Highest Win Rate</option>
+                                    <option value="followers">Most Followers</option>
+                                    <option value="risk">Lowest Risk</option>
                                 </select>
                             </div>
                         </div>
@@ -185,8 +199,12 @@ export default function CopyTradingDashboard() {
                                     <Activity className="w-8 h-8 text-brand-500 animate-spin mb-4" />
                                     <span className="text-xs font-bold text-[var(--color-text-secondary)] uppercase tracking-widest">Loading Leaderboard Data...</span>
                                 </div>
+                            ) : filteredMasters.length === 0 ? (
+                                <div className="col-span-1 xl:col-span-2 p-12 text-center bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-lg text-sm text-[var(--color-text-secondary)]">
+                                    No traders match your search. The leaderboard is empty right now.
+                                </div>
                             ) : (
-                                mastersList.map((master) => (
+                                filteredMasters.map((master) => (
                                     <div key={master.id || master._id} className="bg-[var(--color-surface-2)] border border-[var(--color-border)] rounded-lg p-6 flex flex-col gap-6 hover:border-brand-500/30 hover:bg-white/[0.07] transition-all group">
                                         {/* Header */}
                                         <div className="flex items-start justify-between">

@@ -75,9 +75,9 @@ export default function TCPPositionsPage() {
                                 {pos.entryPrice?.toFixed(5)}
                             </div>
 
-                            {/* Current Price (Mocked for MVP if not in API) */}
+                            {/* Current Price (from API when provided) */}
                             <div className="text-sm font-mono text-[var(--color-text-secondary)]">
-                                {(pos.entryPrice * (1 + (Math.random() * 0.002 - 0.001)))?.toFixed(5)}
+                                {pos.currentPrice != null ? Number(pos.currentPrice).toFixed(5) : "—"}
                             </div>
 
                             {/* Clock */}

@@ -120,7 +120,7 @@ export default function BlogDetailPage() {
             {/* Content area */}
             <div className="prose prose-invert prose-amber max-w-none">
                 <div
-                    dangerouslySetInnerHTML={{ __html: article.content }}
+                    dangerouslySetInnerHTML={{ __html: article.content || article.summary || "" }}
                     className="text-white/70 font-medium text-lg leading-loose space-y-6"
                 />
             </div>
@@ -129,12 +129,14 @@ export default function BlogDetailPage() {
             <div className="pt-20 border-t border-white/5 flex flex-col md:flex-row items-center justify-between gap-8">
                 <div className="flex items-center gap-4">
                     <div className="w-16 h-16 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-black font-black text-xl">
-                        {article.author.firstName[0]}{article.author.lastName[0]}
+                        {`${article.author?.firstName?.[0] || "M"}${article.author?.lastName?.[0] || ""}`}
                     </div>
                     <div>
                         <div className="text-[10px] font-black text-white/20 uppercase tracking-[0.3em] mb-1">Written By</div>
                         <div className="text-lg font-black text-white uppercase tracking-tight">
-                            {article.author.firstName} {article.author.lastName}
+                            {article.author?.firstName || article.author?.lastName
+                                ? `${article.author?.firstName || ""} ${article.author?.lastName || ""}`.trim()
+                                : "MMITPS Editorial Team"}
                         </div>
                     </div>
                 </div>

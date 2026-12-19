@@ -12,18 +12,12 @@ const ApiServiceManager = require('../services/ApiServiceManager');
 const PaymentService = require('../services/PaymentService');
 
 exports.getActivePaymentMethods = catchAsync(async (req, res) => {
-  const config = await ApiServiceManager.getConfig();
-  const payments = config.payments || {};
-
-  const activeMethods = [];
-  for (const [key, details] of Object.entries(payments)) {
-    if (details.status !== 'inactive') {
-      activeMethods.push({
-        id: key,
-        name: key.charAt(0).toUpperCase() + key.slice(1),
-      });
-    }
-  }
+  // Only gateways with complete credentials may be offered to users.
+  const configured = await PaymentService.configuredGateways();
+  const activeMethods = configured.map((g) => ({
+    id: g.name,
+    name: g.name.charAt(0).toUpperCase() + g.name.slice(1),
+  }));
 
   res.status(200).json(new ApiResponse(true, activeMethods, 'Active payment methods retrieved securely'));
 });
@@ -44,13 +38,14 @@ exports.getBalance = catchAsync(async (req, res) => {
  * and only the signature-verified provider webhook can complete it.
  */
 exports.deposit = catchAsync(async (req, res) => {
-  const { amount, currency, provider } = req.body;
+  const { amount, currency, provider, method } = req.body;
   const checkout = await PaymentService.createCheckout({
     userId: req.user.id,
     amount,
     currency: currency || 'USD',
     kind: 'deposit',
-    provider,
+    provider: provider || method,
+    returnPath: '/dashboard/financial/deposit',
   });
   res.status(200).json(new ApiResponse(true, checkout, 'Deposit checkout created — complete payment to credit wallet'));
 });

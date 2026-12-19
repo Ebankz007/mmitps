@@ -61,4 +61,32 @@ word \"push\"), box deploy (consequential prod mutation), crontab/UID-0 containm
 | P2-07 | Token pools stub | OPEN |
 | P2-08 | Duplicate geo keys; comment-only FKs; orphan tier_id | OPEN |
 
----\n\n## Phase gates\n\n- **Phase A (P0 app security)** — DONE (code). Awaits commit/deploy + Henry authorizations.\n- **Phase B (auth/email/password flows + tests)** — IN PROGRESS.\n- **Phase C (admin/RBAC/modules)** — OPEN.\n- **Phase D (frontend contracts + honesty)** — OPEN.\n- **Phase E (DB migrations/config integrity)** — OPEN.\n- **Phase F (deps/docs/env)** — OPEN.\n- **Deploy** — BLOCKED: needs explicit \"push\" + deploy authorization + host containment.\n\n---\n\n## Test evidence\n\n`backend/jest.config.js` + `backend/tests/auth.p0.test.js` + `backend/tests/money.p0.test.js`.\nRun: `cd C:\\BerfamWorks\\MMITPS INC\\mmitps && npx jest --config backend/jest.config.js`\nResult: 2 suites, 7 tests, all PASS (offline, mocked dependencies, no DB/network).\n\n---\n\n## Next moves (awaiting Henry)\n\n1. Grant host-surgery authorization so I can archive+remove the crontab re-infection lines and remove `pakchoi` UID-0.\n2. Provide real SMTP credentials (or confirm admin will enter them via the email config page) so email can deliver.\n3. Say \"push\" to commit/push the local working-tree fixes + run `/www/webhooks/deploy.sh`, then E2E register→success→login through `mmitps.com`.\n\nNothing touches production until Henry says so.
+---\n\n## Phase gates\n\n- **Phase A (P0 app security)** — DONE (code). Awaits commit/deploy + Henry authorizations.\n- **Phase B (auth/email/password flows + tests)** — IN PROGRESS.\n- **Phase C (admin/RBAC/modules)** — OPEN.\n- **Phase D (frontend contracts + honesty)** — OPEN.\n- **Phase E (DB migrations/config integrity)** — OPEN.\n- **Phase F (deps/docs/env)** — OPEN.\n- **Deploy** — BLOCKED: needs explicit \"push\" + deploy authorization + host containment.\n\n---\n\n## Test evidence\n\n`backend/jest.config.js` + `backend/tests/auth.p0.test.js` + `backend/tests/money.p0.test.js`.\nRun: `cd C:\\BerfamWorks\\MMITPS INC\\mmitps && npx jest --config backend/jest.config.js`\nResult: 2 suites, 7 tests, all PASS (offline, mocked dependencies, no DB/network).\n\n---\n\n## Addendum — 2026-12-19 super-admin audit remediation (local, awaiting push/deploy)
+
+Browser audit as super_admin found and this wave fixed locally:
+
+- 16 dead internal URLs -> redirect routes to existing pages (financial history, trade-station, ai-agent, hft-botting, live-stream, news-calendar, trade-journal, videos/nfp-live, news synthetics/stocks/bonds, invest portal/properties, trading, tokenization/pools).
+- Course detail crash (course.instructor.name on null) and blog detail crash (article.author.firstName on null) -> null-safe rendering + slug-less article linking by id + backend NewsService.getBySlug id fallback.
+- Repository _id alias (BaseRepository.toCamelRow) so PG id satisfies Mongo-era frontend screens.
+- Admin users: real pagination/search/total, GET /admin/users/:id, status toggle via PATCH .../status, wallet editor balance parsing + single-call amount+frozen save.
+- Admin pools: working create form, edit (PUT), delete (new DELETE endpoints on both /admin/pools/:id and /tokenization/pools/:id), analytics navigation, zero-supply guard.
+- Payments: PaymentService merges payment_gateways rows with API-manager config; Stripe now uses Checkout Sessions returning checkoutUrl; deposit/upgrade/purchase frontends redirect to hosted checkout and complete on return (no fake success alerts). Transfer payload aligned to backend {recipientEmail, amount, currency} with live balance.
+- Notifications: new authenticated API (GET /api/v1/notifications, mark read/read-all) + page rewired from static fake list to live data with search/filter/mark-read.
+- Contact form creates a real support ticket for signed-in users (honest sign-in prompt otherwise).
+- Token-pool user pages (all/analytics/insurance/portfolio) now use live ledger data instead of placeholder/hard-coded figures.
+- Copy-trading mock masters/portfolio fallbacks removed (honest empty states + live subscription stats); Macro Strength calls /analysis/pair/:pair with honest empty/error states (mock generator deleted); Geometry pattern feed and Volume correlation no longer fabricate data; TCP position price uses API value or dash.
+- Watermark shows the real user ID instead of UNDEFINED.
+- Rate limits: general API ceiling raised (configurable API_RATE_LIMIT_MAX, default 1500/15min); auth limiter keyed by IP only (closes email-variation evasion).
+- Standalone deploy asset sync: box /www/webhooks/deploy.sh patched with sync_frontend_assets() on build + rollback paths (backup in /root/backups/).
+
+Verification (local): backend syntax OK; Jest 7/7 pass; frontend production build passes; local probe: login 200, admin user by id 200, notifications 200, pagination total correct, pool create/update/delete lifecycle 201/200/200 then 404, article create/publish/get-by-slug 201/200/200; local browser: login 200 super_admin, course/blog details render without application error, redirects resolve, notifications/token-pools/admin pages render.
+
+Still blocked on Henry/credentials: real SMTP credentials (email delivery), real gateway credentials (only Stripe Checkout is wired end-to-end; Cellulant/CoinPayments/KoraPay return 501 until integrated), Python analytics service deployment (python.mmitps.com), dependency vulnerability remediation (P0-14).
+
+## Next moves (awaiting Henry)
+
+1. Say "push" to push this wave, then authorize deploy (/www/webhooks/deploy.sh now syncs standalone assets).
+2. Enter real SMTP credentials in Admin -> Email so password-reset/welcome mail delivers.
+3. Enter/test real payment gateway credentials in Admin -> Payments / API Manager (merged config now feeds checkout).
+4. Decide on Python analytics deployment or removal of its UI hooks (P2-05).
+

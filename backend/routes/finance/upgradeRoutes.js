@@ -90,7 +90,7 @@ router.post('/locked-balance', async (req, res, next) => {
  */
 router.post('/checkout', async (req, res, next) => {
     try {
-        const { targetTierId, provider } = req.body;
+        const { targetTierId, provider, method } = req.body;
         if (!targetTierId) throw new ApiError(400, 'targetTierId is required');
 
         const target = await TierRepository.findById(targetTierId);
@@ -107,8 +107,9 @@ router.post('/checkout', async (req, res, next) => {
             amount: cost,
             currency: 'USD',
             kind: 'tier_upgrade',
-            provider,
+            provider: provider || method,
             metadata: { targetTierId },
+            returnPath: '/dashboard/financial/upgrade',
         });
         res.status(200).json({
             success: true,

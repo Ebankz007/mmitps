@@ -31,31 +31,51 @@ import {
     Pie
 } from "recharts";
 import { clsx } from "clsx";
-
-const MOCK_TOTAL_PERFORMANCE = [
-    { name: "Jan", value: 45000 },
-    { name: "Feb", value: 52000 },
-    { name: "Mar", value: 48000 },
-    { name: "Apr", value: 61000 },
-    { name: "May", value: 59000 },
-    { name: "Jun", value: 75000 },
-];
-
-const ASSET_ALLOCATION = [
-    { name: "Tokenization Pools", value: 45, color: "#10b981" },
-    { name: "MLM Earnings", value: 25, color: "#10B981" },
-    { name: "Trading Account", value: 20, color: "#10b981" },
-    { name: "Wallet Balance", value: 10, color: "#10b981" },
-];
+import { financialService } from "@/lib/api/financial";
+import { tokenizationService } from "@/lib/api/tokenization";
 
 export default function PortfolioPage() {
     const [loading, setLoading] = useState(true);
+    const [wallet, setWallet] = useState<any>(null);
+    const [investments, setInvestments] = useState<any[]>([]);
 
     useEffect(() => {
-        // Simulate data loading
-        const timer = setTimeout(() => setLoading(false), 800);
-        return () => clearTimeout(timer);
+        (async () => {
+            try {
+                const [w, inv] = await Promise.all([
+                    financialService.getWalletBalance().catch(() => null),
+                    tokenizationService.getMyInvestments().catch(() => []),
+                ]);
+                setWallet(w);
+                setInvestments(Array.isArray(inv) ? inv : []);
+            } finally {
+                setLoading(false);
+            }
+        })();
     }, []);
+
+    const available = Number(wallet?.availableUSD) || 0;
+    const pending = Number(wallet?.pendingUSD) || 0;
+    const invested = investments.reduce((s: number, i: any) => s + (Number(i.amountInvested) || 0), 0);
+    const dividends = investments.reduce((s: number, i: any) => s + (Number(i.dividendsEarned) || 0), 0);
+    const walletTotal = Number(wallet?.totalUSD) || 0;
+    const totalEquity = walletTotal + invested;
+
+    const balanceChartData = [
+        { name: "USD", value: available },
+        ...((wallet?.cryptoBalances || []).map((c: any) => ({ name: c.symbol, value: Number(c.usdValue) || 0 }))),
+    ].filter((d) => d.value > 0);
+
+    const allocationRaw = [
+        { name: "Available Wallet", value: available, color: "#10b981" },
+        { name: "Locked / Pending", value: pending, color: "#34d399" },
+        { name: "Token Investments", value: invested, color: "#059669" },
+    ].filter((a) => a.value > 0);
+    const allocationTotal = allocationRaw.reduce((s, a) => s + a.value, 0);
+    const ASSET_ALLOCATION = (allocationTotal > 0 ? allocationRaw : [{ name: "No balances yet", value: 1, color: "#10b981" }]).map((a) => ({
+        ...a,
+        value: allocationTotal > 0 ? Math.round((a.value / allocationTotal) * 100) : 0,
+    }));
 
     if (loading) return (
         <div className="flex items-center justify-center min-h-[400px]">
@@ -77,10 +97,10 @@ export default function PortfolioPage() {
                         Total Equity <span className="text-[#10b981]">Intelligence</span>
                     </h1>
                     <div className="flex items-baseline gap-4 mt-8">
-                        <span className="text-6xl font-black text-[var(--color-text-primary)] tracking-tighter">$75,420.00</span>
+                        <span className="text-6xl font-black text-[var(--color-text-primary)] tracking-tighter">${totalEquity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                         <div className="flex items-center gap-2 text-green-500 font-bold text-lg">
                             <ArrowUpRight className="h-6 w-6" />
-                            <span>12.4%</span>
+                            <span>{investments.length} active stakes</span>
                         </div>
                     </div>
                     <p className="text-gray-500 text-sm font-medium mt-4">Aggregate valuation across all MMITPS ecosystem modules, updated in real-time.</p>
@@ -89,19 +109,19 @@ export default function PortfolioPage() {
                 <div className="grid grid-cols-2 gap-4 w-full lg:w-[400px] relative z-10">
                     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] p-6 rounded-lg space-y-2">
                         <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Available Flux</span>
-                        <div className="text-2xl font-black text-[var(--color-text-primary)]">$12,450.00</div>
+                        <div className="text-2xl font-black text-[var(--color-text-primary)]">${available.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     </div>
                     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] p-6 rounded-lg space-y-2">
                         <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Locked Assets</span>
-                        <div className="text-2xl font-black text-[var(--color-text-primary)]">$62,970.00</div>
+                        <div className="text-2xl font-black text-[var(--color-text-primary)]">${(pending + invested).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     </div>
                     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] p-6 rounded-lg space-y-2">
-                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Monthly ROI</span>
-                        <div className="text-2xl font-black text-green-500">+$8,240</div>
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Dividends Earned</span>
+                        <div className="text-2xl font-black text-green-500">${dividends.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     </div>
                     <div className="bg-[var(--color-surface-2)] border border-[var(--color-border)] p-6 rounded-lg space-y-2">
-                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">MLM Credits</span>
-                        <div className="text-2xl font-black text-[#10b981]">2,400 XP</div>
+                        <span className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Token Holdings</span>
+                        <div className="text-2xl font-black text-[#10b981]">{investments.reduce((s: number, i: any) => s + (Number(i.tokensPurchased) || 0), 0).toLocaleString()} tokens</div>
                     </div>
                 </div>
             </div>
@@ -113,15 +133,11 @@ export default function PortfolioPage() {
                         <h3 className="text-xs font-black text-[var(--color-text-primary)] uppercase tracking-widest flex items-center gap-3">
                             <Activity className="h-4 w-4 text-[#10b981]" /> Performance Velocity
                         </h3>
-                        <div className="flex items-center gap-2">
-                            {["1W", "1M", "3M", "1Y", "ALL"].map((p) => (
-                                <button key={p} className={clsx("px-3 py-1.5 rounded-lg text-[9px] font-black uppercase transition-all", p === "6M" ? "bg-[#10b981] text-black" : "text-gray-600 hover:text-[var(--color-text-primary)]")}>{p}</button>
-                            ))}
-                        </div>
+                        <span className="text-[9px] font-black uppercase tracking-widest text-gray-500">Current balances by currency</span>
                     </div>
                     <div className="h-[340px] w-full">
                         <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={MOCK_TOTAL_PERFORMANCE}>
+                            <AreaChart data={balanceChartData}>
                                 <defs>
                                     <linearGradient id="colorVal" x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.1} />
@@ -182,16 +198,16 @@ export default function PortfolioPage() {
             {/* Segment Breakdown */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {[
-                    { title: "Tokenization Desk", icon: Layers, value: "$33,940", change: "+14.2%", color: "#10b981", sub: "3 Active Pools" },
-                    { title: "MLM Commission Hub", icon: Zap, value: "$18,850", change: "+8.9%", color: "#10B981", sub: "Executive Diamond" },
-                    { title: "Financial Wallets", icon: Wallet, value: "$22,630", change: "+2.5%", color: "#10b981", sub: "Main + Deposit" },
+                    { title: "Tokenization Desk", icon: Layers, value: `$${invested.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, change: "", color: "#10b981", sub: `${investments.length} Active Investments` },
+                    { title: "Dividends Earned", icon: Zap, value: `$${dividends.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, change: "", color: "#10B981", sub: "From token pools" },
+                    { title: "Financial Wallets", icon: Wallet, value: `$${walletTotal.toLocaleString(undefined, { maximumFractionDigits: 0 })}`, change: "", color: "#10b981", sub: "All currencies (USD value)" },
                 ].map((item, idx) => (
                     <div key={idx} className="bg-surface border border-[var(--color-border)] p-8 rounded-lg group hover:border-[var(--color-border)] transition-all">
                         <div className="flex items-center justify-between mb-8">
                             <div className="w-12 h-12 rounded-lg bg-[var(--color-surface-2)] flex items-center justify-center border border-[var(--color-border)] group-hover:scale-110 transition-transform">
                                 <item.icon className="h-6 w-6" style={{ color: item.color }} />
                             </div>
-                            <span className="text-green-500 text-[10px] font-black uppercase">{item.change}</span>
+                            {item.change && <span className="text-green-500 text-[10px] font-black uppercase">{item.change}</span>}
                         </div>
                         <h4 className="text-[11px] font-black text-gray-500 uppercase tracking-widest mb-1">{item.title}</h4>
                         <div className="text-3xl font-black text-[var(--color-text-primary)] tracking-tight leading-tight">{item.value}</div>
@@ -214,10 +230,10 @@ export default function PortfolioPage() {
                     <p className="text-gray-500 text-sm font-medium">Rebalance your institutional portfolio or Relocate assets within the MMITPS ecosystem for maximum efficiency.</p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-6 relative z-10 w-full">
-                    <button className="px-12 py-5 bg-[#10b981] text-black rounded-lg text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-[#10b981]/20">
+                    <button onClick={() => { window.location.href = "/dashboard/financial/transfer"; }} className="px-12 py-5 bg-[#10b981] text-black rounded-lg text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-xl shadow-[#10b981]/20">
                         Institutional Rebalance
                     </button>
-                    <button className="px-12 py-5 bg-[var(--color-surface-2)] border border-[var(--color-border)] text-[var(--color-text-primary)] rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-[var(--color-surface-3)] transition-all">
+                    <button onClick={() => { window.location.href = "/dashboard/financial/wallet"; }} className="px-12 py-5 bg-[var(--color-surface-2)] border border-[var(--color-border)] text-[var(--color-text-primary)] rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-[var(--color-surface-3)] transition-all">
                         Asset Relocation
                     </button>
                 </div>

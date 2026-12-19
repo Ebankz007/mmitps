@@ -71,7 +71,7 @@ export const financialService = {
         } as WalletBalance;
     },
 
-    deposit: async (data: { amount: number; method: string; currency: string }) => {
+    deposit: async (data: { amount: number; method?: string; provider?: string; currency: string }) => {
         const res = await api.post("/api/v1/financial/wallet/deposit", data);
         return res.data;
     },
@@ -81,7 +81,7 @@ export const financialService = {
         return res.data;
     },
 
-    transfer: async (data: { amount: number; recipientId?: string; type: "internal" | "user" | "exchange"; targetCurrency?: string }) => {
+    transfer: async (data: { amount: number; recipientEmail: string; currency: string }) => {
         const res = await api.post("/api/v1/financial/wallet/transfer", data);
         return res.data;
     },

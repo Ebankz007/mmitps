@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { financialService } from "@/lib/api/financial";
 import {
     ArrowRightLeft,
@@ -30,6 +30,18 @@ export default function TransferPage() {
     const [recipientId, setRecipientId] = useState("");
     const [loading, setLoading] = useState(false);
     const [success, setSuccess] = useState(false);
+    const [balances, setBalances] = useState<Record<string, number>>({ USD: 0, EUR: 0, BTC: 0, ETH: 0 });
+
+    useEffect(() => {
+        (async () => {
+            try {
+                const bal = await financialService.getWalletBalance();
+                const next: Record<string, number> = { USD: bal.availableUSD || 0, EUR: 0, BTC: 0, ETH: 0 };
+                for (const c of bal.cryptoBalances || []) next[c.symbol] = Number(c.amount) || 0;
+                setBalances(next);
+            } catch {}
+        })();
+    }, []);
 
     const tabs = [
         { id: "internal", label: "Internal Transfer", icon: <div className="bg-[var(--color-surface-3)] p-1.5 rounded-md"><ArrowRightLeft className="h-3.5 w-3.5" /></div> },
@@ -42,8 +54,16 @@ export default function TransferPage() {
             toast.error("Please enter a transfer amount");
             return;
         }
-        if (type === "user" && !recipientId) {
-            toast.error("Please enter a recipient ID or email");
+        if (type !== "user") {
+            toast.error("Only direct user-to-user transfers are currently supported.");
+            return;
+        }
+        if (!recipientId) {
+            toast.error("Please enter a recipient email");
+            return;
+        }
+        if (!(parseFloat(amount) > 0)) {
+            toast.error("Please enter a valid amount");
             return;
         }
 
@@ -51,16 +71,14 @@ export default function TransferPage() {
         try {
             await financialService.transfer({
                 amount: parseFloat(amount),
-                type,
-                recipientId: type === "user" ? recipientId : undefined
+                recipientEmail: recipientId.trim(),
+                currency: "USD",
             });
-            setTimeout(() => {
-                setSuccess(true);
-                setLoading(false);
-            }, 1000); // Simulate connection
-        } catch (error) {
+            setSuccess(true);
+            setLoading(false);
+        } catch (error: any) {
             console.error("Transfer failed:", error);
-            toast.error("Transfer failed to initiate");
+            toast.error(error?.response?.data?.message || "Transfer failed");
             setLoading(false);
         }
     };
@@ -125,20 +143,20 @@ export default function TransferPage() {
             <div className="bg-[#0B0E14] border border-[var(--color-border)] rounded-lg p-6 md:p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 shadow-xl">
                 <div>
                     <div className="text-gray-500 text-xs font-medium mb-1">Available Balance</div>
-                    <div className="text-4xl font-bold tracking-tight text-[#10B981]">$8,542.30 USD</div>
+                    <div className="text-4xl font-bold tracking-tight text-[#10B981]">${(balances.USD || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD</div>
                 </div>
                 <div className="flex gap-8">
                     <div>
                         <div className="text-gray-500 text-[10px] uppercase font-bold text-right mb-1">EUR</div>
-                        <div className="text-[#10b981] font-bold">€1,245.00</div>
+                        <div className="text-[#10b981] font-bold">€{(balances.EUR || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                     </div>
                     <div>
                         <div className="text-gray-500 text-[10px] uppercase font-bold text-right mb-1">BTC</div>
-                        <div className="text-[#10b981] font-bold">0.0234</div>
+                        <div className="text-[#10b981] font-bold">{balances.BTC || 0}</div>
                     </div>
                     <div>
                         <div className="text-gray-500 text-[10px] uppercase font-bold text-right mb-1">ETH</div>
-                        <div className="text-[#10b981] font-bold">0.4820</div>
+                        <div className="text-[#10b981] font-bold">{balances.ETH || 0}</div>
                     </div>
                 </div>
             </div>
@@ -159,8 +177,7 @@ export default function TransferPage() {
                         <label className="block text-gray-500 text-xs font-medium mb-2">From Wallet</label>
                         <div className="relative">
                             <select className="w-full bg-[#161B22] border border-[var(--color-border)] rounded-lg pl-10 pr-10 py-4 text-gray-300 text-sm font-medium appearance-none focus:outline-none focus:border-[#10b981]/50 cursor-pointer">
-                                <option>Main Wallet (USD) - $8,542.30</option>
-                                <option>Earnings Wallet (USD) - $250.00</option>
+                                <option>Main Wallet (USD) - ${(balances.USD || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</option>
                             </select>
                             <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xl pointer-events-none">💵</span>
                             <ChevronRight className="absolute right-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 rotate-90 pointer-events-none" />

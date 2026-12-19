@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpCircle, Lock, Unlock, CheckCircle2, ChevronRight, Zap } from "lucide-react";
 import api from "@/lib/api";
 import { useRouter } from "next/navigation";
@@ -10,9 +10,34 @@ export default function UpgradeCenterPage() {
     const [loading, setLoading] = useState(true);
     const [processing, setProcessing] = useState(false);
     const router = useRouter();
+    const returnHandled = useRef(false);
 
     useEffect(() => {
         fetchUpgradeInfo();
+    }, []);
+
+    useEffect(() => {
+        if (returnHandled.current) return;
+        returnHandled.current = true;
+        const params = new URLSearchParams(window.location.search);
+        const reference = params.get("payment_reference");
+        const targetTierId = params.get("targetTierId");
+        if (params.get("payment_status") === "success" && reference && targetTierId) {
+            (async () => {
+                try {
+                    await api.post('/financial/upgrade/complete', { targetTierId, paymentReference: reference });
+                    alert('Tier upgraded successfully!');
+                    window.history.replaceState({}, "", window.location.pathname);
+                    fetchUpgradeInfo();
+                    router.refresh();
+                } catch (err: any) {
+                    alert(err.response?.data?.message || 'Payment received, but upgrade confirmation is pending webhook verification.');
+                }
+            })();
+        } else if (params.get("payment_status") === "cancelled") {
+            alert('Upgrade payment cancelled.');
+            window.history.replaceState({}, "", window.location.pathname);
+        }
     }, []);
 
     const fetchUpgradeInfo = async () => {
@@ -41,15 +66,22 @@ export default function UpgradeCenterPage() {
     };
 
     const handleStandardUpgrade = async (tierId: string) => {
-        // In reality, this redirects to a Stripe checkout session
         setProcessing(true);
         try {
-            await api.post('/financial/upgrade/checkout', { targetTierId: tierId, method: 'crypto' });
-            alert('Payment mock successful. Upgraded!');
-            fetchUpgradeInfo();
-            router.refresh();
+            const res = await api.post('/financial/upgrade/checkout', { targetTierId: tierId, provider: 'stripe' });
+            const checkout = res.data?.data;
+            if (checkout?.checkoutUrl) {
+                window.location.href = checkout.checkoutUrl;
+                return;
+            }
+            if (checkout?.reference) {
+                alert(`Checkout created (${checkout.reference}). Complete payment, then your upgrade will be confirmed by the gateway webhook.`);
+                setProcessing(false);
+                return;
+            }
+            throw new Error('Payment provider did not return a checkout session.');
         } catch (err: any) {
-            alert(err.response?.data?.message || 'Checkout failed');
+            alert(err.response?.data?.message || err.message || 'Checkout failed');
             setProcessing(false);
         }
     };

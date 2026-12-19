@@ -2,8 +2,9 @@
 "use client";
 
 import { Bell, Shield, TrendingUp, Info, ChevronRight, Search, Filter } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
+import api from "@/lib/api";
 import { useLanguage } from "@/lib/language-context";
 import { motion } from "framer-motion";
 
@@ -21,57 +22,51 @@ export default function NotificationsPage() {
     const { t } = useLanguage();
     const [filter, setFilter] = useState<'all' | 'system' | 'trading' | 'security'>('all');
 
-    const [notifications] = useState<Notification[]>([
-        {
-            id: '1',
-            title: 'Security Alert',
-            message: 'New login detected from a new device in London, UK. If this wasn\'t you, please secure your account immediately.',
-            time: '2m ago',
-            date: 'Feb 24, 2026',
-            unread: true,
-            type: 'security'
-        },
-        {
-            id: '2',
-            title: 'Market Opportunity',
-            message: 'EURUSD has reached a major institutional supply zone on the 4H timeframe. Watch for potential reversal patterns.',
-            time: '15m ago',
-            date: 'Feb 24, 2026',
-            unread: true,
-            type: 'trading'
-        },
-        {
-            id: '3',
-            title: 'System Update',
-            message: 'Core-PTD Engine v2.4 has been successfully deployed. This update improves processing speed for high-frequency data by 15%.',
-            time: '1h ago',
-            date: 'Feb 24, 2026',
-            unread: false,
-            type: 'system'
-        },
-        {
-            id: '4',
-            title: 'Withdrawal Processed',
-            message: 'Your withdrawal request of 500.00 USDT has been processed and sent to your wallet.',
-            time: '5h ago',
-            date: 'Feb 24, 2026',
-            unread: false,
-            type: 'system'
-        },
-        {
-            id: '5',
-            title: 'Margin Level Warning',
-            message: 'Your account margin level has dropped below 200%. Please review your open positions.',
-            time: '1d ago',
-            date: 'Feb 23, 2026',
-            unread: false,
-            type: 'trading'
-        }
-    ]);
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [searchTerm, setSearchTerm] = useState("");
 
-    const filteredNotifications = filter === 'all'
-        ? notifications
-        : notifications.filter(n => n.type === filter);
+    useEffect(() => {
+        (async () => {
+            try {
+                const res = await api.get('/api/v1/notifications');
+                const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+                const mapType = (t: string): Notification['type'] => {
+                    if (['security', 'kyc'].includes(t)) return 'security';
+                    if (['trading', 'transaction', 'mlm', 'copy_trading', 'tokenization'].includes(t)) return 'trading';
+                    return 'system';
+                };
+                setNotifications(rows.map((r: any) => ({
+                    id: r.id || r._id,
+                    title: r.title || 'Notification',
+                    message: r.message || '',
+                    time: r.createdAt ? new Date(r.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '',
+                    date: r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '',
+                    unread: !r.read,
+                    type: mapType(r.type || 'system'),
+                })));
+            } catch (err) {
+                console.error('Failed to load notifications', err);
+                setNotifications([]);
+            } finally {
+                setLoading(false);
+            }
+        })();
+    }, []);
+
+    const markRead = async (id: string) => {
+        try {
+            await api.patch(`/api/v1/notifications/${id}/read`);
+            setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+        } catch {}
+    };
+
+    const filteredNotifications = notifications.filter((n) => {
+        const matchesFilter = filter === 'all' || n.type === filter;
+        const needle = searchTerm.trim().toLowerCase();
+        const matchesSearch = !needle || n.title.toLowerCase().includes(needle) || n.message.toLowerCase().includes(needle);
+        return matchesFilter && matchesSearch;
+    });
 
     const getTypeIcon = (type: string) => {
         switch (type) {
@@ -98,11 +93,11 @@ export default function NotificationsPage() {
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 group-hover:text-gray-300 transition-colors" />
                         <input
                             type="text"
-                            placeholder="Search alerts..."
+                            placeholder="Search alerts..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
                             className="pl-10 pr-4 py-2 bg-surface dark:bg-[#121212] border border-gray-200 dark:border-[#1A1A1A] rounded-lg text-sm focus:outline-none focus:border-brand-500/50 transition-all w-full md:w-64 text-gray-900 dark:text-[var(--color-text-primary)]"
                         />
                     </div>
-                    <button className="p-2 bg-surface dark:bg-[#121212] border border-gray-200 dark:border-[#1A1A1A] rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-[var(--color-text-primary)] hover:bg-gray-50 dark:hover:bg-[var(--color-surface-2)] transition-all">
+                    <button onClick={() => { setSearchTerm(""); setFilter('all'); }} title="Reset search and filters" className="p-2 bg-surface dark:bg-[#121212] border border-gray-200 dark:border-[#1A1A1A] rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-[var(--color-text-primary)] hover:bg-gray-50 dark:hover:bg-[var(--color-surface-2)] transition-all">
                         <Filter className="h-4 w-4" />
                     </button>
                 </div>
@@ -126,7 +121,9 @@ export default function NotificationsPage() {
             </div>
 
             <div className="space-y-3">
-                {filteredNotifications.length > 0 ? (
+                {loading ? (
+                    <div className="py-20 text-center text-sm text-gray-400">Loading notifications...</div>
+                ) : filteredNotifications.length > 0 ? (
                     filteredNotifications.map((n, idx) => (
                         <motion.div
                             initial={{ opacity: 0, x: -10 }}
@@ -170,7 +167,7 @@ export default function NotificationsPage() {
                                     </p>
                                     <div className="mt-3 flex items-center justify-between">
                                         <span className="text-[10px] text-gray-400 dark:text-gray-600 font-bold uppercase">{n.date}</span>
-                                        <button className="flex items-center gap-1 text-[10px] font-black uppercase text-brand-500 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <button onClick={() => markRead(n.id)} disabled={!n.unread} className="flex items-center gap-1 text-[10px] font-black uppercase text-brand-500 opacity-0 group-hover:opacity-100 transition-opacity disabled:opacity-30 disabled:cursor-default">
                                             Mark as read <ChevronRight className="h-3 w-3" />
                                         </button>
                                     </div>

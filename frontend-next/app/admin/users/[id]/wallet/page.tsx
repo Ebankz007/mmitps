@@ -71,13 +71,16 @@ export default function AdminUserWalletPage() {
             // Assuming we must have an admin endpoint or we just build a blanket editor:
             try {
                 const walletRes = await api.get(`/api/v1/financial/wallet/balance?userId=${userId}`); // Fallback if API supports it
-                // Parse balances into dictionary for easy access
+                // Backend returns either a balances array (current) or a
+                // transformed wallet object with cryptoBalances (legacy).
                 const balanceDict: Record<string, UserWalletBalance> = {};
-                walletRes.data.data.cryptoBalances.forEach((b: any) => {
+                const payload = walletRes.data.data;
+                const list = Array.isArray(payload) ? payload : payload?.cryptoBalances ?? [];
+                list.forEach((b: any) => {
                     balanceDict[b.currency] = {
                         currency: b.currency,
-                        amount: b.amount,
-                        frozen: b.frozen || 0
+                        amount: Number(b.amount) || 0,
+                        frozen: Number(b.frozen) || 0
                     };
                 });
                 setUserBalances(balanceDict);
@@ -109,30 +112,13 @@ export default function AdminUserWalletPage() {
         try {
             setSubmitting(true);
 
-            const payload = {
+            // Backend adminUpdateWallet updates amount + frozen for one currency
+            // in a single call. Send both fields together.
+            await financialService.adminUpdateUserWallet(userId, {
                 currency: selectedCurrency,
                 amount: parseFloat(editAmount),
                 frozen: parseFloat(editFrozen),
-                target: 'available' as const // We want to update both, but the API might require specific targets. Let's send the whole block.
-                // Depending on your API implementation, you might need two calls or the API is smart enough to update both. 
-                // Let's assume the API handles updating the specific currency block entirely.
-            };
-
-            await financialService.adminUpdateUserWallet(userId, {
-                currency: payload.currency,
-                amount: payload.amount,
-                target: 'available'
             });
-
-            // Note: If you want to update frozen specifically, you might need a second call depending on your controller implementation.
-            // For now, based on standard implementations, we assume the controller handles 'available' and 'frozen' targets separately.
-            if (parseFloat(editFrozen) > 0 || userBalances[selectedCurrency]?.frozen !== parseFloat(editFrozen)) {
-                await financialService.adminUpdateUserWallet(userId, {
-                    currency: payload.currency,
-                    amount: payload.frozen,
-                    target: 'frozen'
-                });
-            }
 
             toast.success(`${selectedCurrency} Wallet Updated Successfully`);
             await fetchData(); // Refresh data
