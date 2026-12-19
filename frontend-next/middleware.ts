@@ -123,6 +123,6 @@ export const config = {
     matcher: [
         // robots.txt / sitemap.xml must reach crawlers unauthenticated — the
         // auth redirect below turned them into 307 -> /login (observed in prod)
-        "/((?!_next/static|_next/image|favicon.ico|icons|images|fonts|api|robots\\.txt|sitemap\\.xml).*)",
+        "/((?!_next/static|_next/image|favicon.ico|favicon[^/]*\\.png|apple-touch-icon\\.png|icons|images|fonts|api|robots\\.txt|sitemap\\.xml).*)",
     ],
 };
